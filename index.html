@@ -362,6 +362,17 @@
     #guideArrowBox{animation:none}
     #rotatePrompt .phone{animation:none;transform:rotate(-90deg)}
   }
+  /* the customer's request, in a speech bubble */
+  #paxBubble{position:absolute;left:50%;bottom:calc(196px + max(env(safe-area-inset-bottom),var(--bottom-padding,0px)));
+    transform:translateX(-50%) translateY(10px);opacity:0;pointer-events:none;z-index:7;
+    transition:opacity .25s,transform .25s;max-width:74%}
+  #paxBubble.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  #paxBubble .bubbleIn{position:relative;background:rgba(255,255,255,.97);color:#173a5e;
+    border:4px solid #2ec4b6;border-radius:24px;padding:10px 22px;font-weight:900;
+    font-size:clamp(17px,4vw,26px);box-shadow:0 8px 0 rgba(26,138,127,.35),0 14px 28px rgba(0,40,80,.28);
+    white-space:nowrap}
+  #paxBubble .bubbleIn:after{content:"";position:absolute;left:50%;bottom:-16px;margin-left:-12px;
+    width:0;height:0;border:12px solid transparent;border-top-color:#2ec4b6}
 </style>
 </head>
 <body>
@@ -433,6 +444,7 @@
   <div class="big" id="praiseTxt">برافو يا تميم!</div>
 </div></div>
 <div id="toast"></div>
+<div id="paxBubble"><div class="bubbleIn"><span id="paxBubbleTxt"></span></div></div>
 
 <div id="menu">
   <div id="title">
@@ -1276,6 +1288,7 @@ function buildCar(){
     put(g,rbox(0.13,0.25,0.36,0.05,c,0.32,0.1),s*1.13,1.24,-0.78);
     put(g,box(0.03,0.19,0.29,0xcfe8ff,0.15,0.7),s*1.2,1.24,-0.78);
   });
+  var doors=addDoors(g,"car",c);
   var cap=meshOf(new THREE.CylinderGeometry(0.09,0.09,0.03,18),mat(0xc9184a,0.4,0.2));
   put(g,cap,1.02,0.86,1.62,0,0,Math.PI/2);
   [[-0.96,-1.42],[0.96,-1.42],[-0.96,1.42],[0.96,1.42]].forEach(function(p){
@@ -1283,7 +1296,7 @@ function buildCar(){
     var arch=wheelArch(0.46);arch.position.set(Math.sign(p[0])*1.0,0.46,p[1]);g.add(arch);
   });
   return {group:g,wheels:wheels,lean:0.05,camH:4.5,camD:15.0,maxSpeed:30,accel:13,
-    reverseMats:[revMat],tailMats:[tailMat]};
+    reverseMats:[revMat],tailMats:[tailMat],doors:doors};
 }
 function buildBus(){
   var g=new THREE.Group(),c=0xffb703,wheels=[],paint=paintMat(c);
@@ -1389,7 +1402,7 @@ function buildBus(){
     if(p[1]>0)put(g,box(0.4,0.5,0.06,0x22252b,0.85),p[0],0.34,p[1]+0.66); /* mudflap */
   });
   return {group:g,wheels:wheels,lean:0.02,camH:5.4,camD:18.5,maxSpeed:25,accel:10,
-    reverseMats:[revMat],tailMats:[tailMat]};
+    reverseMats:[revMat],tailMats:[tailMat],doors:addDoors(g,"bus",c)};
 }
 function buildMoto(){
   var g=new THREE.Group(),c=0x4361ee,wheels=[],paint=paintMat(c);
@@ -1974,11 +1987,396 @@ function updateSignposts(){
   });
 }
 /* ================= game state ================= */
+/* ================= passengers =================
+   A customer waits on the pavement beside a spot painted on the road.
+   Driving onto the spot stops the car, the door opens, he walks in and
+   sits down, then asks to be dropped at this leg's letter/number/animal.
+   The existing arrows guide there; on arrival he gets out and walks off.
+   Everything is scripted: no physics, no pathfinding. */
+var PAX_SHIRTS=[0xff7b54,0x2ec4b6,0x9b5de5,0xffb703,0x06d6a0,0xf72585,0x4cc9f0];
+var PAX_SKINS=[0xffcf9f,0xf1c27d,0xe0ac69,0xc68642,0x8d5524];
+var PAX_HAIR=[0x3a2a1a,0x22252b,0x5c3d1e,0x7f5539,0x1b1b1b];
+var PAD_R=3.2;           /* painted spot radius */
+var PAD_HIT=3.6;         /* how close the car has to get to it */
+var PAD_AHEAD=13;        /* how far ahead of the car the spot appears */
+var PAD_SIDE=3.2;        /* spot sits this far off the street centre line */
+var CURB_SIDE=8.6;       /* customer stands this far off the centre line */
+
+function buildPerson(colors,seated){
+  colors=colors||{};
+  var shirt=colors.shirt==null?0xff7b54:colors.shirt,
+      pants=colors.pants==null?0x4361ee:colors.pants,
+      skin=colors.skin==null?0xffcf9f:colors.skin,
+      hair=colors.hair==null?0x3a2a1a:colors.hair;
+  var g=new THREE.Group();
+  var legs=new THREE.Group(),arms=new THREE.Group();
+  [-1,1].forEach(function(s){
+    var hip=new THREE.Group();hip.position.set(s*0.155,0.72,0);
+    var leg=new THREE.Mesh(new THREE.CapsuleGeometry(0.112,0.4,5,12),mat(pants,0.7));
+    leg.position.y=-0.28;hip.add(leg);
+    var shoe=box(0.19,0.11,0.3,0x22252b,0.8);shoe.position.set(0,-0.52,0.07);hip.add(shoe);
+    if(seated){hip.rotation.x=-1.35;leg.scale.y=0.8;}
+    hip.userData.side=s;legs.add(hip);
+  });
+  g.add(legs);
+  var torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.255,0.4,6,14),mat(shirt,0.7));
+  torso.position.y=0.98;torso.castShadow=true;g.add(torso);
+  [-1,1].forEach(function(s){
+    var sh=new THREE.Group();sh.position.set(s*0.29,1.1,0);
+    var arm=new THREE.Mesh(new THREE.CapsuleGeometry(0.082,0.34,5,10),mat(shirt,0.7));
+    arm.position.y=-0.23;sh.add(arm);
+    var hand=ball(0.098,skin,0.6);hand.position.y=-0.44;sh.add(hand);
+    if(seated)sh.rotation.x=-0.55;
+    sh.userData.side=s;arms.add(sh);
+  });
+  g.add(arms);
+  var head=ball(0.24,skin,0.55);head.position.y=1.46;head.castShadow=true;g.add(head);
+  var hairCap=new THREE.Mesh(new THREE.SphereGeometry(0.252,20,14,0,Math.PI*2,0,Math.PI*0.56),mat(hair,0.85));
+  hairCap.position.y=1.49;g.add(hairCap);
+  [-1,1].forEach(function(s){
+    var eye=put(g,ball(0.042,0x22252b,0.4),s*0.09,1.49,-0.2);
+    var cheek=put(g,ball(0.055,0xffa8b8,0.7),s*0.14,1.4,-0.19);cheek.scale.z=0.5;
+  });
+  var smile=put(g,new THREE.Mesh(new THREE.TorusGeometry(0.085,0.022,8,16,Math.PI),mat(0x8a4b2a,0.6)),0,1.4,-0.2);
+  smile.rotation.z=Math.PI;
+  return {group:g,legs:legs,arms:arms,head:head};
+}
+
+function padTexture(){
+  return canvasTexture(256,256,function(ctx,w,h){
+    ctx.clearRect(0,0,w,h);
+    var cx=w/2,cy=h/2;
+    ctx.beginPath();ctx.arc(cx,cy,w*0.47,0,Math.PI*2);
+    ctx.fillStyle="rgba(46,196,182,0.92)";ctx.fill();
+    ctx.lineWidth=10;ctx.strokeStyle="#ffffff";ctx.stroke();
+    ctx.beginPath();ctx.arc(cx,cy,w*0.33,0,Math.PI*2);
+    ctx.lineWidth=8;ctx.setLineDash([18,14]);ctx.strokeStyle="#ffffff";ctx.stroke();
+    ctx.setLineDash([]);
+    /* little standing figure, so the spot reads as "wait here for someone" */
+    ctx.fillStyle="#ffffff";
+    ctx.beginPath();ctx.arc(cx,cy-42,15,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(cx-16,cy-20);ctx.lineTo(cx+16,cy-20);
+    ctx.lineTo(cx+12,cy+16);ctx.lineTo(cx-12,cy+16);ctx.closePath();ctx.fill();
+    ctx.fillRect(cx-11,cy+16,8,26);ctx.fillRect(cx+3,cy+16,8,26);
+  });
+}
+
+function makePad(){
+  var g=new THREE.Group();
+  var tex=padTexture();
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(PAD_R,40),
+    new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false}));
+  disc.rotation.x=-Math.PI/2;disc.position.y=0.045;g.add(disc);
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(PAD_R,0.11,10,44),
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.9}));
+  ring.rotation.x=-Math.PI/2;ring.position.y=0.06;g.add(ring);
+  /* a soft beacon so the child can see the spot from far away */
+  var beam=new THREE.Mesh(new THREE.CylinderGeometry(PAD_R*0.8,PAD_R*0.98,3.4,24,1,true),
+    new THREE.MeshBasicMaterial({color:0x2ec4b6,transparent:true,opacity:0.07,
+      side:THREE.DoubleSide,depthWrite:false}));
+  beam.position.y=1.7;g.add(beam);
+  return {group:g,disc:disc,ring:ring,beam:beam};
+}
+
+/* where the next customer waits: on the pavement of the street the car is
+   on, a little ahead of it, with the spot painted on the road in front */
+function paxPickupPoint(){
+  var h=state.heading,fx=Math.sin(h),fz=-Math.cos(h);
+  var sx=nearestStreet(state.x),sz=nearestStreet(state.z);
+  var nearV=Math.abs(state.x-sx)<=ROAD_W/2+1.2;
+  var nearH=Math.abs(state.z-sz)<=ROAD_W/2+1.2;
+  var alongZ;                              /* travel along the street's z axis? */
+  if(nearV&&!nearH)alongZ=true;
+  else if(nearH&&!nearV)alongZ=false;
+  else alongZ=Math.abs(fz)>=Math.abs(fx);
+  var dir,px,pz,rx,rz;
+  if(alongZ){
+    dir=fz>=0?1:-1;
+    pz=state.z+dir*PAD_AHEAD;px=sx;
+    rx=-dir;rz=0;                           /* right-hand side of travel */
+  }else{
+    dir=fx>=0?1:-1;
+    px=state.x+dir*PAD_AHEAD;pz=sz;
+    rx=0;rz=dir;
+  }
+  /* keep the whole thing inside the city and off the very last street */
+  px=Math.max(-CITY_HALF+9,Math.min(CITY_HALF-9,px));
+  pz=Math.max(-CITY_HALF+9,Math.min(CITY_HALF-9,pz));
+  var pad={x:px+rx*PAD_SIDE,z:pz+rz*PAD_SIDE};
+  var stand={x:px+rx*CURB_SIDE,z:pz+rz*CURB_SIDE};
+  var face={x:pad.x-stand.x,z:pad.z-stand.z};
+  return {pad:pad,stand:stand,face:face};
+}
+
+function carSideOf(pt){
+  /* +1 if the point is on the car's local +x side, -1 otherwise */
+  var s=(pt.x-state.x)*Math.cos(state.heading)+(pt.z-state.z)*Math.sin(state.heading);
+  return s>=0?1:-1;
+}
+function carToWorld(lx,ly,lz){
+  var a=-state.heading,c=Math.cos(a),s=Math.sin(a);
+  return {x:state.x+lx*c+lz*s,y:ly,z:state.z-lx*s+lz*c};
+}
+function seatLocal(side){
+  if(state.vehicleId==="car")return {x:side*0.44,y:0.45,z:0.55,s:0.62};
+  if(state.vehicleId==="bus")return {x:side*0.8,y:0.5,z:0.5,s:0.6};
+  return {x:0,y:0.5,z:1.02,s:0.6};
+}
+function doorLocal(side){
+  if(state.vehicleId==="bus")return {x:side*1.3,y:0.5,z:0.35};
+  return {x:side*1.05,y:0.9,z:0.6};
+}
+
+function clearPassenger(){
+  var p=state.pax;
+  if(!p)return;
+  [p.walkGroup,p.padGroup].forEach(function(o){if(o)scene.remove(o)});
+  if(p.seatGroup&&p.seatGroup.parent)p.seatGroup.parent.remove(p.seatGroup);
+  state.pax=null;state.leg="idle";state.lockControls=false;
+}
+
+function spawnCustomer(){
+  clearPassenger();
+  var q=paxPickupPoint();
+  var colors={shirt:pick(PAX_SHIRTS),pants:pick([0x2b2f36,0x1d3557,0x4361ee,0x6c757d]),
+    skin:pick(PAX_SKINS),hair:pick(PAX_HAIR)};
+  var person=buildPerson(colors,false);
+  person.group.scale.setScalar(1.12);
+  var markerTex=canvasTexture(128,160,function(ctx,w,h){
+    ctx.clearRect(0,0,w,h);
+    ctx.beginPath();ctx.arc(w/2,58,44,0,Math.PI*2);
+    ctx.fillStyle="#2ec4b6";ctx.fill();ctx.lineWidth=8;ctx.strokeStyle="#ffffff";ctx.stroke();
+    ctx.fillStyle="#ffffff";
+    ctx.beginPath();ctx.arc(w/2,44,11,0,Math.PI*2);ctx.fill();
+    ctx.beginPath();ctx.moveTo(w/2-13,58);ctx.lineTo(w/2+13,58);ctx.lineTo(w/2+10,82);
+    ctx.lineTo(w/2-10,82);ctx.closePath();ctx.fill();
+    ctx.fillRect(w/2-9,82,7,20);ctx.fillRect(w/2+2,82,7,20);
+    ctx.beginPath();ctx.moveTo(w/2-14,108);ctx.lineTo(w/2+14,108);ctx.lineTo(w/2,138);
+    ctx.closePath();ctx.fill();
+  });
+  var marker=new THREE.Sprite(new THREE.SpriteMaterial({map:markerTex,transparent:true,depthWrite:false}));
+  marker.scale.set(1.5,1.9,1);marker.position.set(0,2.75,0);
+  person.group.add(marker);
+  person.marker=marker;
+  person.group.position.set(q.stand.x,0.22,q.stand.z);
+  person.group.rotation.y=Math.atan2(-q.face.x,-q.face.z);
+  scene.add(person.group);
+  var pad=makePad();
+  pad.group.position.set(q.pad.x,0,q.pad.z);
+  scene.add(pad.group);
+  var seated=buildPerson(colors,true);
+  seated.group.scale.setScalar(seatLocal(1).s);
+  seated.group.visible=false;
+  vehicle.group.add(seated.group);
+  state.pax={padPos:q.pad,standPos:q.stand,walkGroup:person.group,person:person,
+    padGroup:pad.group,pad:pad,seatGroup:seated.group,seatPerson:seated,
+    phase:"wait",t0:0,colors:colors};
+  state.leg="pickup";
+  state.lockControls=false;
+  $("guide").classList.remove("on");
+  hidePaxBubble();
+}
+
+function paxHint(text){
+  var el=$("paxBubble");
+  if(!el)return;
+  if(!text){el.classList.remove("on");return;}
+  $("paxBubbleTxt").textContent=text;
+  el.classList.add("on");
+}
+function hidePaxBubble(){paxHint("");}
+
+function startBoarding(){
+  var p=state.pax;
+  if(!p||p.phase!=="wait")return;
+  p.phase="boarding";p.t0=state.time;
+  state.speed=0;state.lockControls=true;
+  var side=carSideOf(p.padPos);
+  p.side=side;
+  var d=carToWorld(doorLocal(side).x,0,doorLocal(side).z);
+  p.doorWorld={x:d.x,z:d.z};
+  var out=carToWorld(doorLocal(side).x+side*0.9,0,doorLocal(side).z+0.15);
+  p.outsideWorld={x:out.x,z:out.z};
+  p.from={x:p.walkGroup.position.x,z:p.walkGroup.position.z};
+  sndGood();
+}
+
+function updatePassenger(dt,t){
+  var p=state.pax;
+  if(!p)return;
+  /* the painted spot breathes so the eye catches it */
+  if(p.pad){
+    var pl=reduceMotion?0:Math.sin(t*2.4);
+    var sc=1+pl*0.045;
+    p.pad.ring.scale.set(sc,sc,1);
+    p.pad.ring.material.opacity=0.65+Math.max(0,pl)*0.3;
+    p.pad.beam.material.opacity=0.10+Math.max(0,pl)*0.09;
+  }
+  if(p.phase==="wait"){
+    var per=p.person;
+    per.group.position.y=0.22+Math.abs(Math.sin(t*1.7))*0.03;
+    if(per.marker)per.marker.position.y=2.75+Math.sin(t*2.2)*0.16;
+    var toPad=Math.atan2(-(p.padPos.x-per.group.position.x),-(p.padPos.z-per.group.position.z));
+    per.group.rotation.y+=wrapAngle(toPad-per.group.rotation.y)*Math.min(1,dt*4);
+    per.arms.rotation.z=Math.sin(t*1.6)*0.06;
+    if(state.playing&&!state.lockControls&&
+       Math.hypot(state.x-p.padPos.x,state.z-p.padPos.z)<PAD_HIT){startBoarding();return}
+    /* drove past the spot without touching it: put it back in front of him */
+    if(state.playing&&!state.lockControls){
+      var fx=Math.sin(state.heading),fz=-Math.cos(state.heading);
+      var ahead=(p.padPos.x-state.x)*fx+(p.padPos.z-state.z)*fz;
+      if(ahead<-30)spawnCustomer();
+    }
+  }else if(p.phase==="boarding"){
+    var u=state.time-p.t0;
+    var open=Math.min(1,Math.max(0,(u-0.05)/0.45));
+    setDoorOpen(p.side,open);
+    if(u<0.45){
+      p.person.arms.rotation.z=0;
+    }else if(u<1.45){
+      /* walk from the pavement to the open door */
+      var w=(u-0.45)/1.0;
+      var e=w*w*(3-2*w);
+      var px=p.from.x+(p.outsideWorld.x-p.from.x)*e;
+      var pz=p.from.z+(p.outsideWorld.z-p.from.z)*e;
+      p.walkGroup.position.set(px,0.22+Math.abs(Math.sin(w*Math.PI*3))*0.05,pz);
+      p.walkGroup.rotation.y=Math.atan2(-(p.outsideWorld.x-px),-(p.outsideWorld.z-pz));
+      p.person.legs.children.forEach(function(hip,i){
+        hip.rotation.x=Math.sin(w*Math.PI*6+i*Math.PI)*0.5;});
+      p.person.arms.children.forEach(function(sh,i){
+        sh.rotation.x=Math.sin(w*Math.PI*6+i*Math.PI)*0.55;});
+    }else if(u<1.95){
+      /* step in: the walker disappears into the open door, the seated
+         passenger appears in his seat */
+      var v=Math.min(1,(u-1.45)/0.5);
+      var inw=carToWorld(doorLocal(p.side).x*0.75,0,doorLocal(p.side).z);
+      p.walkGroup.position.set(p.outsideWorld.x+(inw.x-p.outsideWorld.x)*v,0.22+(0.2*v),
+        p.outsideWorld.z+(inw.z-p.outsideWorld.z)*v);
+      if(v>0.55){
+        p.walkGroup.visible=false;
+        var sl=seatLocal(p.side);
+        p.seatGroup.position.set(sl.x,sl.y,sl.z);
+        p.seatGroup.scale.setScalar(sl.s);
+        p.seatGroup.visible=true;
+      }
+      setDoorOpen(p.side,1-Math.max(0,(v-0.55)/0.45));
+    }else{
+      p.walkGroup.visible=false;
+      p.seatGroup.visible=true;
+      setDoorOpen(p.side,0);
+      p.phase="ride";
+      state.leg="ride";
+      state.lockControls=false;
+      askForDropOff();
+    }
+  }else if(p.phase==="ride"){
+    /* riding along: the seated figure sways a touch with the car */
+    if(p.seatGroup.visible){
+      var sl2=seatLocal(p.side);
+      p.seatGroup.position.set(sl2.x,sl2.y,sl2.z);
+      p.seatGroup.rotation.z=Math.sin(t*7)*0.03*Math.min(1,Math.abs(state.speed)/10);
+    }
+  }else if(p.phase==="leaving"){
+    var lu=state.time-p.t0;
+    var o=Math.min(1,Math.max(0,lu/0.4));
+    setDoorOpen(p.side,o);
+    if(lu>0.35){
+      var lw=Math.min(1,(lu-0.35)/1.15);
+      var le=lw*lw*(3-2*lw);
+      var ax=p.outsideWorld.x+(p.awayWorld.x-p.outsideWorld.x)*le;
+      var az=p.outsideWorld.z+(p.awayWorld.z-p.outsideWorld.z)*le;
+      p.walkGroup.visible=true;
+      p.walkGroup.position.set(ax,0.22+Math.abs(Math.sin(lw*Math.PI*3))*0.05,az);
+      p.walkGroup.rotation.y=Math.atan2(-(p.awayWorld.x-ax),-(p.awayWorld.z-az));
+      p.person.legs.children.forEach(function(hip,i){
+        hip.rotation.x=Math.sin(lw*Math.PI*6+i*Math.PI)*0.5;});
+      p.person.arms.children.forEach(function(sh,i){
+        sh.rotation.x=Math.sin(lw*Math.PI*6+i*Math.PI)*0.55;});
+      if(lw>=1){p.phase="gone";p.walkGroup.visible=true;p.person.legs.children.forEach(function(h){h.rotation.x=0});
+        p.person.arms.children.forEach(function(a){a.rotation.x=0});state.lockControls=false;}
+    }
+    if(lu>0.9)setDoorOpen(p.side,1-Math.min(1,(lu-0.9)/0.45));
+  }
+}
+
+/* the customer asks, in the pack's own recorded words, to be dropped at
+   this leg's target: n_/m_ letter, number or animal phrase + the word clip */
+function askForDropOff(){
+  var m=state.mission;
+  if(!m)return;
+  paxHint(paxRequestText(m));
+  speak(missionSpeech(m));
+  $("guide").classList.add("on");
+}
+function paxRequestText(m){
+  var d=m.correct;
+  if(m.kind==="letterEn")return "نزلني عند حرف الـ "+d.g+" ("+d.word+")";
+  if(m.kind==="letterAr")return "نزلني عند حرف "+d.name+" ("+d.g+")";
+  if(m.kind==="numberEn"||m.kind==="numberAr")return "نزلني عند رقم "+d.n;
+  return "نزلني عند "+d.name;
+}
+
+function setDoorOpen(side,amount){
+  if(!vehicle.doors)return;
+  vehicle.doors.forEach(function(d){
+    if(d.side!==side)return;
+    d.pivot.rotation.y=d.side*1.15*amount;
+    if(d.inner)d.inner.visible=amount>0.05;
+  });
+}
+
+function dropOff(){
+  var p=state.pax;
+  if(!p||(p.phase!=="ride"&&p.phase!=="boarding"))return;
+  p.phase="leaving";p.t0=state.time;
+  state.speed=0;state.lockControls=true;
+  var side=p.side||carSideOf(p.padPos);
+  p.side=side;
+  var d=carToWorld(doorLocal(side).x,0,doorLocal(side).z);
+  p.doorWorld={x:d.x,z:d.z};
+  var out=carToWorld(doorLocal(side).x+side*0.9,0,doorLocal(side).z+0.15);
+  p.outsideWorld={x:out.x,z:out.z};
+  var away=carToWorld(doorLocal(side).x+side*3.4,0,doorLocal(side).z+0.2);
+  p.awayWorld={x:away.x,z:away.z};
+  p.seatGroup.visible=false;
+  p.walkGroup.visible=false;
+  p.walkGroup.position.set(out.x,0.22,out.z);
+  hidePaxBubble();
+}
+
+/* a hinged door on each side of the car and the bus: a painted panel with
+   its window, plus a dark opening that shows when it swings out */
+function addDoors(g,kind,color){
+  var out=[];
+  [-1,1].forEach(function(s){
+    var pivot=new THREE.Group(),inner=null,panel,glass,handle;
+    if(kind==="bus"){
+      pivot.position.set(s*1.29,0.4,0.05);
+      panel=rbox(0.06,1.85,0.98,0.04,color,0.35,0.1);panel.position.set(0,0.93,0.49);
+      glass=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.6,0.74),GLASS);glass.position.set(0,1.55,0.49);
+      handle=rbox(0.05,0.34,0.05,0.02,0xe9eff5,0.25,0.8);handle.position.set(0,1.02,0.86);
+      inner=box(0.04,1.75,0.9,0x14181d,0.9);inner.position.set(s*1.24,1.2,0.49);
+    }else{
+      pivot.position.set(s*1.015,0.93,0.2);
+      panel=rbox(0.05,0.52,0.82,0.03,color,0.35,0.1);panel.position.set(0,-0.04,0.41);
+      glass=new THREE.Mesh(new THREE.BoxGeometry(0.035,0.4,0.7),GLASS);glass.position.set(0,0.42,0.4);
+      handle=rbox(0.05,0.05,0.22,0.02,0xe9eff5,0.25,0.8);handle.position.set(0,0.12,0.02);
+      inner=box(0.03,0.62,0.86,0x14181d,0.9);inner.position.set(s*0.99,0.86,0.6);
+    }
+    pivot.add(panel);pivot.add(glass);pivot.add(handle);
+    g.add(pivot);
+    if(inner){inner.visible=false;g.add(inner);}
+    out.push({side:s,pivot:pivot,inner:inner});
+  });
+  return out;
+}
+
 var state={
   playing:false,vehicleId:"car",mode:"mix",caseMode:"capital",
   ranges:{letterEn:[0,7],letterAr:[0,7],number:[1,10]},
   x:0,z:40,heading:0,speed:0,steer:0,stars:0,missionIndex:0,
-  targets:[],mission:null,targetPos:null,celebrating:0,menuAngle:0,time:0,blockedHint:0
+  targets:[],mission:null,targetPos:null,celebrating:0,menuAngle:0,time:0,blockedHint:0,
+  leg:"idle",lockControls:false,pax:null
 };
 var vehicle=null;
 function setVehicle(id){
@@ -2202,7 +2600,7 @@ function showMission(){
 function nextMission(speakIt){
   state.mission=makeMission();
   showMission();spawnTargets();
-  if(speakIt!==false)speak(missionSpeech(state.mission));
+  spawnCustomer();
 }
 var toastTimer=null;
 function toast(text){
@@ -2233,6 +2631,7 @@ function onCorrect(target){
   confetti();sndGood();
   speak(praise);
   state.celebrating=1.9;
+  dropOff();
   clearTargets();
   setTimeout(function(){
     $("praise").classList.remove("on");
@@ -2354,7 +2753,7 @@ document.addEventListener("touchmove",function(e){e.preventDefault()},{passive:f
 
 $("btnHorn").addEventListener("click",function(){ensureAudio();sndHorn(state.vehicleId)});
 $("repeatBtn").addEventListener("click",function(){
-  ensureAudio();if(state.mission)speak(missionSpeech(state.mission));
+  ensureAudio();if(state.leg==="pickup")return;if(state.mission)speak(missionSpeech(state.mission));
 });
 $("muteBtn").addEventListener("click",function(){
   muted=!muted;
@@ -2390,7 +2789,7 @@ $("fsBtn").addEventListener("click",function(){
   scheduleLayout();
 });
 $("homeBtn").addEventListener("click",function(){
-  state.playing=false;clearTargets();
+  state.playing=false;clearPassenger();clearTargets();
   if("speechSynthesis" in window)speechSynthesis.cancel();
   $("hud").classList.remove("on");
   $("menu").classList.remove("hidden");
@@ -2411,7 +2810,7 @@ $("startBtn").addEventListener("click",function(){
   sndHorn(state.vehicleId);
   nextMission(false);
   var vname=VEHICLES.filter(function(v){return v.id===state.vehicleId})[0].name;
-  speak("يلا بينا يا تميم! سوق الـ"+vname+" بشويش. "+missionSpeech(state.mission).replace("يا تميم، ",""));
+  speak("يلا بينا يا تميم! سوق الـ"+vname+" بشويش");
 });
 /* ================= main loop ================= */
 var clock=new THREE.Clock();
@@ -2427,12 +2826,14 @@ function step(){
     if(state.playing&&!(isPortraitPhone()&&!rotatedMode)){
       var steerInput=(held.right||keys.ArrowRight?1:0)-(held.left||keys.ArrowLeft?1:0)+dragSteer+
         (steerMode==="wheel"?wheelAngle/WHEEL_MAX:0);
+      if(locked)steerInput=0;
       steerInput=Math.max(-1,Math.min(1,steerInput));
       state.steer+=(steerInput-state.steer)*Math.min(1,dt*9);
       var cruise=state.celebrating>0?7:11.5;
-      var gassing=held.gas||keys.ArrowUp;
-      var braking=held.brake||keys.ArrowDown;
-      var targetSpeed=cruise;
+      var locked=state.lockControls===true;
+      var gassing=!locked&&(held.gas||keys.ArrowUp);
+      var braking=!locked&&(held.brake||keys.ArrowDown);
+      var targetSpeed=locked?0:cruise;
       if(gassing)targetSpeed=vehicle.maxSpeed;
       /* brake pedal like a real car: press to slow down and stop, keep
          holding and the vehicle reverses backwards (gentle, capped) */
@@ -2518,7 +2919,7 @@ function step(){
         });
       }
       signposts.forEach(function(sp){
-        if(!sp.dir||!state.targetPos){sp.group.visible=false;sp.arrow.visible=false;sp.stand.visible=false;return}
+        if(!sp.dir||!state.targetPos||state.leg==="pickup"){sp.group.visible=false;sp.arrow.visible=false;sp.stand.visible=false;return}
         var d=Math.hypot(sp.x-state.x,sp.z-state.z);
         sp.group.visible=d<60;
         if(!sp.group.visible){sp.arrow.visible=false;sp.stand.visible=false;return}
@@ -2573,7 +2974,7 @@ function step(){
       });
 
       /* big 2D guide arrow + distance (turns green when on course) */
-      if(state.targetPos){
+      if(state.targetPos&&state.leg!=="pickup"){
         var gdx=state.targetPos.x-state.x,gdz=state.targetPos.z-state.z;
         var gdist=Math.hypot(gdx,gdz);
         var rel=wrapAngle(Math.atan2(gdx,-gdz)-state.heading);
@@ -2599,6 +3000,7 @@ function step(){
           aligned?"كده صح، كمّل! 💪":"لف مع السهم يا بطل";
         if(gtxt!==state._gtxt){state._gtxt=gtxt;$("guideTxt").textContent=gtxt}
       }
+      updatePassenger(dt,t);
       var reversing=state.speed<-0.5;
       if(reversing!==state._revShown){
         state._revShown=reversing;
@@ -3450,6 +3852,7 @@ requestAnimationFrame(step);
   if (typeof module !== 'undefined' && module.exports) module.exports = VoicePack;
 })(typeof window !== 'undefined' ? window : this);
 </script>
+<script>try{VoicePack.install();VoicePack.preload();}catch(e){console.warn("voice pack failed",e);}</script>
 <script>
 (function(){
   var asked=false;
