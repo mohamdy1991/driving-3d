@@ -1889,6 +1889,22 @@ var guideArrow=null;
   var paintMat=new THREE.MeshStandardMaterial({color:0xffd60a,roughness:0.6,
     emissive:0xffb300,emissiveIntensity:0.45,
     polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-5});
+  /* a right or left turn gets an upright cut-out arrow instead: a thin
+     flat arrow standing on the road, facing the child, tip to the
+     child's right (mirrored for a left turn). Centred on its own
+     origin so the white rim scales evenly around it. */
+  function standArrowGeo(){
+    var sh=new THREE.Shape();
+    sh.moveTo(-1.65,-0.95);sh.lineTo(0.25,-0.95);sh.lineTo(0.25,-1.2);
+    sh.lineTo(1.65,0);sh.lineTo(0.25,1.2);sh.lineTo(0.25,0.95);
+    sh.lineTo(-1.65,0.95);sh.closePath();
+    return new THREE.ShapeGeometry(sh);
+  }
+  var standGeo=standArrowGeo();
+  var edgeStandMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.7,
+    emissive:0xffffff,emissiveIntensity:0.35,side:THREE.DoubleSide});
+  var paintStandMat=new THREE.MeshStandardMaterial({color:0xffd60a,roughness:0.5,
+    emissive:0xffb300,emissiveIntensity:0.6,side:THREE.DoubleSide});
   var whiteMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.5});
   /* one guide arrow that floats a few car lengths ahead, never under the car */
   (function(){
@@ -1913,11 +1929,12 @@ var guideArrow=null;
        boardMat,mat(0xffffff,0.6)]);
     board.position.y=4.95;board.castShadow=true;pole.add(board);
     g.add(pole);
-    /* the turn arrow PAINTED ON THE ASPHALT in the exact centre of
-       this intersection square (the group sits at the crossing, so
-       local 0,0 is the middle of the square). Flat on the road, no
-       tilt, no lift: updateSignposts aims it down the correct street
-       and the main loop only breathes its glow. */
+    /* the guide arrow in the exact centre of this intersection square
+       (the group sits at the crossing, so local 0,0 is the middle of
+       the square). Straight ahead: a slim arrow painted flat on the
+       asphalt, leaving the road and the lane lines visible around it.
+       A turn: an upright cut-out arrow standing on the road, facing
+       the child, pointing right or left. */
     var arrow=new THREE.Group();
     var rim=new THREE.Mesh(flatGeo,edgeMat);
     rim.scale.setScalar(1.17);rim.renderOrder=2;arrow.add(rim);
@@ -1925,9 +1942,17 @@ var guideArrow=null;
     paint.position.y=0.008;paint.renderOrder=3;arrow.add(paint);
     arrow.userData.paintMat=paintMat;
     arrow.position.set(0,0.055,0);arrow.visible=false;g.add(arrow);
+    var stand=new THREE.Group();
+    var flip=new THREE.Group();stand.add(flip);
+    var srim=new THREE.Mesh(standGeo,edgeStandMat);
+    srim.scale.setScalar(1.09);srim.position.z=-0.05;flip.add(srim);
+    flip.add(new THREE.Mesh(standGeo,paintStandMat));
+    stand.userData.flip=flip;
+    stand.scale.setScalar(1.15);
+    stand.position.set(0,1.42,0);stand.visible=false;g.add(stand);
     scene.add(g);
     signposts.push({x:x,z:z,group:g,pole:pole,board:board,boardMat:boardMat,
-      arrow:arrow,dir:null,phase:rand(0,Math.PI*2)});
+      arrow:arrow,stand:stand,dir:null,phase:rand(0,Math.PI*2)});
   })});
 })();
 function updateSignposts(){
@@ -2489,18 +2514,19 @@ function step(){
         });
       }
       signposts.forEach(function(sp){
-        if(!sp.dir||!state.targetPos){sp.group.visible=false;sp.arrow.visible=false;return}
+        if(!sp.dir||!state.targetPos){sp.group.visible=false;sp.arrow.visible=false;sp.stand.visible=false;return}
         var d=Math.hypot(sp.x-state.x,sp.z-state.z);
         sp.group.visible=d<60;
-        if(!sp.group.visible){sp.arrow.visible=false;return}
+        if(!sp.group.visible){sp.arrow.visible=false;sp.stand.visible=false;return}
         var faceA=Math.atan2(state.x-(sp.x+sp.pole.position.x),
                              state.z-(sp.z+sp.pole.position.z));
         sp.board.rotation.y=faceA;
         /* board sits just in front of its pole, toward the player */
         sp.board.position.set(Math.sin(faceA)*0.28,4.95,Math.cos(faceA)*0.28);
-        /* at every next crossing the road arrow is painted and points
-           the way to go - a turn or straight on - so the child always
-           sees it on the asphalt ahead. Between crossings: nothing.
+        /* an arrow stands at the NEXT crossing only and points the way
+           to go: straight ahead it lies flat on the asphalt like a
+           painted road marking, a right or left turn gets an upright
+           arrow facing the child. Between crossings nothing is drawn.
            It is aimed fresh each frame from that crossing toward the
            live target, so a missed turn is corrected at the next
            crossing and again at the one after. One exception: when the
@@ -2511,16 +2537,29 @@ function step(){
           var tAhead=(state.targetPos.x-state.x)*hx+(state.targetPos.z-state.z)*hz;
           if(tAhead>0&&tAhead<bestAhead)showTurn=false;
         }
-        sp.arrow.visible=showTurn;
+        var straight=true,rightWay=true;
         if(showTurn){
+          var ca=Math.cos(state.heading),sa=Math.sin(state.heading);
+          straight=(sp.dir.x*hx+sp.dir.z*hz)>0.72;
+          rightWay=(sp.dir.x*ca+sp.dir.z*sa)>=0;
+        }
+        sp.arrow.visible=showTurn&&straight;
+        sp.stand.visible=showTurn&&!straight;
+        if(sp.arrow.visible){
           /* flat on the tarmac: it never lifts, it only breathes a
              little in size and glow so the eye catches it */
           var pulse=reduceMotion?0:Math.sin(t*2.6+sp.phase);
-          var as=2.0+pulse*0.07;
+          var as=1.55+pulse*0.05;
           sp.arrow.scale.set(as,1,as);
           sp.arrow.position.y=0.055;
           var pm=sp.arrow.userData.paintMat;
           if(pm)pm.emissiveIntensity=0.45+(reduceMotion?0:Math.max(0,pulse)*0.35);
+        }
+        if(sp.stand.visible){
+          /* the upright arrow always faces the child and points the
+             way he has to turn from here */
+          sp.stand.rotation.y=Math.atan2(state.x-sp.x,state.z-sp.z);
+          sp.stand.userData.flip.scale.x=rightWay?1:-1;
         }
       });
 
