@@ -3450,22 +3450,19 @@ requestAnimationFrame(step);
   if (typeof module !== 'undefined' && module.exports) module.exports = VoicePack;
 })(typeof window !== 'undefined' ? window : this);
 </script>
-<script>try{VoicePack.install();VoicePack.preload();}catch(e){console.warn("voice pack failed",e);}</script>
 <script>
 (function(){
-  var done=false;
-  function go(){
-    if(done) return; done=true;
+  var asked=false;
+  function fs(){
+    if(asked) return;
     var el=document.documentElement;
-    try{
-      if(el.requestFullscreen) el.requestFullscreen({navigationUI:'hide'}).catch(function(){});
-      else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    }catch(e){}
-    try{ if(screen.orientation&&screen.orientation.lock) screen.orientation.lock('landscape').catch(function(){}); }catch(e){}
+    var fn=el.requestFullscreen||el.webkitRequestFullscreen||el.mozRequestFullScreen||el.msRequestFullscreen;
+    if(!fn) return;
+    asked=true;
+    try{ var r=fn.call(el); if(r&&r.catch) r.catch(function(){asked=false;}); }catch(e){asked=false;}
+    try{ if(screen.orientation&&screen.orientation.lock){var p=screen.orientation.lock('landscape'); if(p&&p.catch)p.catch(function(){});} }catch(e){}
   }
-  document.addEventListener('pointerdown',go,{capture:true});
-  document.addEventListener('touchstart',go,{capture:true,passive:true});
+  ['pointerup','click','touchend','keydown'].forEach(function(t){document.addEventListener(t,fs,true);});
 })();
-</script>
 </body>
 </html>
