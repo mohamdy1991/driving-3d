@@ -3134,13 +3134,27 @@ requestAnimationFrame(step);
     return out.length ? out : null;
   }
 
-  /* ---------- audio ---------- */
+  /* ---------- audio ----------
+   *  Two playback paths, tried in order, per line:
+   *    1. Web Audio  (fetch/decode the clip, schedule it on the AudioContext)
+   *    2. HTMLAudioElement  (play the same clip URI on a single unlocked <audio>)
+   *  speechSynthesis is the last resort, used only when both of those fail.
+   *  VoicePack.status() reports which path played the last line.
+   */
   var ctx = null, master = null;
   var buffers = {}, pending = {}, failed = {};
   var sources = [], token = 0, muteTimer = null, mutedFlag = false;
 
+  var lastPath = '';
+  var pathCount = { webaudio: 0, element: 0, tts: 0 };
+  function markPath(p) { lastPath = p; pathCount[p] = (pathCount[p] || 0) + 1; }
+
   function isMuted() {
     return mutedFlag || global.muted === true;
+  }
+
+  function clipUri(id) {
+    return (global.VOICE_INLINE && global.VOICE_INLINE[id]) || (CFG.base + id + '.ogg');
   }
 
   function ensureCtx() {
@@ -3159,17 +3173,38 @@ requestAnimationFrame(step);
     return ctx;
   }
 
+  /* data: URI -> ArrayBuffer, without fetch(). Some mobile browsers refuse
+     fetch() on data: URLs even though the bytes are right there. */
+  function dataUriToBuffer(uri) {
+    var comma = uri.indexOf(',');
+    if (comma < 0) return null;
+    if (uri.slice(0, comma).indexOf(';base64') < 0) return null;
+    if (typeof global.atob !== 'function') return null;
+    var bin = global.atob(uri.slice(comma + 1));
+    var n = bin.length, u8 = new Uint8Array(n);
+    for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i) & 0xff;
+    return u8.buffer;
+  }
+
   function loadBuffer(id) {
     if (buffers[id]) return Promise.resolve(buffers[id]);
     if (failed[id]) return Promise.resolve(null);
     if (pending[id]) return pending[id];
     if (!ensureCtx()) return Promise.resolve(null);
-    var src=(global.VOICE_INLINE&&global.VOICE_INLINE[id])||(CFG.base + id + '.ogg');
-    pending[id] = fetch(src)
-      .then(function (r) {
+    var uri = clipUri(id);
+    var grab;
+    if (uri.slice(0, 5) === 'data:') {
+      try {
+        var ab = dataUriToBuffer(uri);
+        grab = ab ? Promise.resolve(ab) : Promise.reject(new Error('bad data uri'));
+      } catch (e) { grab = Promise.reject(e); }
+    } else {
+      grab = fetch(uri).then(function (r) {
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return r.arrayBuffer();
-      })
+      });
+    }
+    pending[id] = grab
       .then(function (ab) {
         return new Promise(function (res, rej) {
           ctx.decodeAudioData(ab, res, rej);
@@ -3188,6 +3223,92 @@ requestAnimationFrame(step);
     return pending[id];
   }
 
+  /* ---------- HTMLAudioElement path ---------- */
+  /* One element for every clip. iOS only lets an element play freely once it
+     has been started inside a real user gesture, so the element is primed with
+     a silent clip on the first touch and its src is swapped per segment after
+     that (the same element stays unlocked for the life of the page). */
+  var SILENT_URI = 'data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+  var elPlayer = null, elPrimed = false, elTimer = null;
+
+  function el() {
+    if (elPlayer) return elPlayer;
+    var A = global.Audio;
+    if (!A) return null;
+    try {
+      elPlayer = new A();
+      elPlayer.preload = 'auto';
+      if (elPlayer.setAttribute) {
+        elPlayer.setAttribute('playsinline', '');
+        elPlayer.setAttribute('webkit-playsinline', '');
+      }
+      try { elPlayer.style.display = 'none'; } catch (e) {}
+      if (global.document && global.document.body && global.document.body.appendChild) {
+        try { global.document.body.appendChild(elPlayer); } catch (e) {}
+      }
+    } catch (e) { elPlayer = null; }
+    return elPlayer;
+  }
+
+  function primeElement() {
+    var a = el();
+    if (!a || elPrimed) return;
+    try {
+      a.src = SILENT_URI;
+      var p = a.play();
+      if (p && p.then) {
+        p.then(function () {
+          elPrimed = true;
+          try { a.pause(); a.currentTime = 0; } catch (e) {}
+        }, function () {});
+      } else { elPrimed = true; }
+    } catch (e) {}
+  }
+
+  function stopElement() {
+    if (elTimer) { clearTimeout(elTimer); elTimer = null; }
+    if (elPlayer) { try { elPlayer.pause(); } catch (e) {} }
+  }
+
+  function playViaElement(segs, text, my) {
+    var a = el();
+    if (!a) { markPath('tts'); tts(text); return; }
+    var i = 0, dead = false, counted = false;
+
+    function fail() {
+      if (dead) return;
+      dead = true;
+      stopElement();
+      if (my === token) { markPath('tts'); tts(text); }
+    }
+
+    function next() {
+      if (dead || my !== token || isMuted()) return;
+      if (i >= segs.length) { elTimer = null; return; }
+      var id = segs[i++];
+      var moved = false;
+      function advance() {
+        if (moved) return;
+        moved = true;
+        if (dead || my !== token) return;
+        elTimer = setTimeout(next, (id === 'm_tail' ? CFG.gapTail : CFG.gap) * 1000);
+      }
+      a.onended = advance;
+      a.onerror = function () { moved = true; fail(); };
+      try { a.src = clipUri(id); } catch (e) { moved = true; fail(); return; }
+      var p;
+      try { p = a.play(); } catch (e) { moved = true; fail(); return; }
+      if (p && p.then) {
+        p.then(function () {
+          if (!counted) { counted = true; markPath('element'); }
+        }, function () { moved = true; fail(); });
+      } else if (!counted) { counted = true; markPath('element'); }
+    }
+
+    watchMute();
+    next();
+  }
+
   var CORE = ['praise_1', 'praise_2', 'praise_3', 'praise_4', 'praise_5',
               'encourage_1', 'encourage_2', 'encourage_3',
               'rotate_phone', 'ctrl_wheel', 'ctrl_arrows',
@@ -3200,7 +3321,6 @@ requestAnimationFrame(step);
   function preload() {
     if (preloadStarted || !ensureCtx()) return;
     preloadStarted = true;
-    var rest = Object.keys(CLIP_TEXT).filter(function (id) { return CORE.indexOf(id) < 0; });
     function run(list) {
       var i = 0;
       function next() {
@@ -3220,6 +3340,7 @@ requestAnimationFrame(step);
     }
     sources = [];
     if (muteTimer) { clearInterval(muteTimer); muteTimer = null; }
+    stopElement();
   }
 
   function stop() {
@@ -3251,6 +3372,7 @@ requestAnimationFrame(step);
       if (isMuted()) { stop(); return; }
       var alive = false;
       for (var i = 0; i < sources.length; i++) { if (sources[i].__done !== true) { alive = true; break; } }
+      if (!alive && elPlayer && elPlayer.paused === false) alive = true;
       if (!alive) { clearInterval(muteTimer); muteTimer = null; }
     }, 250);
   }
@@ -3261,17 +3383,23 @@ requestAnimationFrame(step);
     if (global.speechSynthesis) { try { global.speechSynthesis.cancel(); } catch (e) {} }
 
     var segs = resolveIds(text);
-    if (!segs || !segs.length) { tts(text); return; }
-    if (!ensureCtx()) { tts(text); return; }
+    if (!segs || !segs.length) { stopSources(); markPath('tts'); tts(text); return; }
 
     var my = ++token;
     stopSources();
 
+    /* no Web Audio at all -> straight to the element path */
+    if (!ensureCtx()) { playViaElement(segs, text, my); return; }
+
+    /* a context that is not running would swallow the clips in silence */
+    if (ctx.state && ctx.state !== 'running') { playViaElement(segs, text, my); return; }
+
     Promise.all(segs.map(loadBuffer)).then(function (bufs) {
       if (my !== token || isMuted()) return;
       for (var i = 0; i < bufs.length; i++) {
-        if (!bufs[i]) { tts(text); return; }        /* a clip is missing -> whole line via TTS */
+        if (!bufs[i]) { playViaElement(segs, text, my); return; }   /* clip did not decode -> element path */
       }
+      if (ctx.state && ctx.state !== 'running') { playViaElement(segs, text, my); return; }
       var t = ctx.currentTime + 0.03;
       for (var j = 0; j < bufs.length; j++) {
         var src = ctx.createBufferSource();
@@ -3281,13 +3409,17 @@ requestAnimationFrame(step);
         sources.push(src);
         t += bufs[j].duration + (segs[j] === 'm_tail' ? CFG.gapTail : CFG.gap);
       }
+      markPath('webaudio');
       watchMute();
-    }).catch(function () { if (my === token) tts(text); });
+    }).catch(function () {
+      if (my === token) playViaElement(segs, text, my);
+    });
   }
 
-  /* first touch anywhere unlocks audio on iOS/Safari */
+  /* first touch anywhere unlocks audio on iOS/Safari (context + audio element) */
   function unlock() {
     if (ensureCtx() && ctx.state === 'suspended' && ctx.resume) { try { ctx.resume(); } catch (e) {} }
+    primeElement();
     preload();
   }
   ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (ev) {
@@ -3301,7 +3433,17 @@ requestAnimationFrame(step);
     preload: preload,
     install: function () { global.speak = speak; return VoicePack; },
     resolve: resolveIds,
-    status: function () { return { loaded: Object.keys(buffers).length, total: Object.keys(CLIP_TEXT).length }; }
+    status: function () {
+      return {
+        loaded: Object.keys(buffers).length,
+        total: Object.keys(CLIP_TEXT).length,
+        failed: Object.keys(failed).length,
+        lastPath: lastPath,
+        paths: { webaudio: pathCount.webaudio, element: pathCount.element, tts: pathCount.tts },
+        ctxState: ctx ? ctx.state : 'none',
+        elementPrimed: elPrimed
+      };
+    }
   };
 
   global.VoicePack = VoicePack;
