@@ -2504,13 +2504,17 @@ function step(){
          Between crossings nothing is painted on the road.
          The boards always face the player. */
       var hx=Math.sin(state.heading),hz=-Math.cos(state.heading);
-      var bestSp=null,bestAhead=1e9;
+      var bestSp=null,bestAhead=1e9,bestDd=1e9;
       if(state.targetPos){
         signposts.forEach(function(sp){
           if(!sp.dir)return;
           var ahead=(sp.x-state.x)*hx+(sp.z-state.z)*hz;
           var dd=Math.hypot(sp.x-state.x,sp.z-state.z);
-          if(ahead>-2&&dd<58&&ahead<bestAhead){bestAhead=ahead;bestSp=sp;}
+          /* the nearest crossing ahead. On a straight street several
+             crossings share the same forward distance, so pick the one
+             nearest the car: the crossing in front, not one off to the
+             side that the car is not driving towards. */
+          if(ahead>3&&dd<58&&dd<bestDd){bestDd=dd;bestAhead=ahead;bestSp=sp;}
         });
       }
       signposts.forEach(function(sp){
@@ -2541,7 +2545,12 @@ function step(){
         if(showTurn){
           var ca=Math.cos(state.heading),sa=Math.sin(state.heading);
           straight=(sp.dir.x*hx+sp.dir.z*hz)>0.72;
-          rightWay=(sp.dir.x*ca+sp.dir.z*sa)>=0;
+          var rt=sp.dir.x*ca+sp.dir.z*sa;
+          /* the way on runs straight along the street (a U-turn back to
+             the target): pick the side the target actually lies on */
+          if(Math.abs(rt)<0.3)
+            rt=(state.targetPos.x-state.x)*ca+(state.targetPos.z-state.z)*sa;
+          rightWay=rt>=0;
         }
         sp.arrow.visible=showTurn&&straight;
         sp.stand.visible=showTurn&&!straight;
