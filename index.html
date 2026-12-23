@@ -506,15 +506,6 @@
   <button id="startBtn">▶ يلا نلعب!</button>
 </div>
 
-<div id="rotatePrompt" role="alert">
-  <div>
-    <div class="phone" aria-hidden="true"></div>
-    <h2>يلا نلعب بالعرض يا تميم</h2>
-    <button id="landscapeBtn">العب بالعرض 🚗</button>
-    <p id="rotateHint">دوس الزرار وبعدين لف الموبايل على جنبه يا بطل 📱</p>
-  </div>
-</div>
-
 <button id="exitRotateBtn" aria-label="ارجع للشاشة الأولى">↩ رجوع</button>
 <div id="errBox"></div>
 </div><!-- /#stage -->
@@ -733,7 +724,7 @@ function applyLayout(){
   document.body.classList.toggle("rotated",rotated);
   document.body.classList.toggle("wideShort",
     rotated||(innerWidth>innerHeight&&innerHeight<=540));
-  var showPrompt=portrait&&!rotatedMode;
+  var showPrompt=false;
   document.body.classList.toggle("showPrompt",showPrompt);
   document.body.classList.toggle("hidePrompt",!showPrompt);
   resizeRenderer();
@@ -753,13 +744,13 @@ function enterRotated(){
     if(rotatedMode&&isPortraitPhone()&&
        !(stageEl.clientWidth>stageEl.clientHeight&&stageEl.clientWidth>200)){
       rotatedMode=false;applyLayout();
-      $("rotateHint").textContent="جرّب تدوس الزرار تاني يا بطل 📱";
+      var rh=$("rotateHint"); if(rh) rh.textContent="جرّب تدوس الزرار تاني يا بطل 📱";
     }
   },400);
 }
 function exitRotated(){
   rotatedMode=false;applyLayout();scheduleLayout();
-  $("rotateHint").textContent="دوس الزرار وبعدين لف الموبايل على جنبه يا بطل 📱";
+  var rh2=$("rotateHint"); if(rh2) rh2.textContent="";
 }
 addEventListener("resize",scheduleLayout);
 addEventListener("orientationchange",scheduleLayout);
@@ -2806,11 +2797,8 @@ $("muteBtn").addEventListener("click",function(){
   if(muted&&"speechSynthesis" in window)speechSynthesis.cancel();
   if(engineGain)engineGain.gain.value=0;
 });
-$("landscapeBtn").addEventListener("click",function(){
-  ensureAudio();enterRotated();
-  toast("لف الموبايل على جنبه يا تميم 📱");
-  speak("لف الموبايل على جنبه يا "+((PLAYERS[state.player]||PLAYERS.tamim).n)+"، ويلا نلعب بالعرض");
-});
+var _lb=$("landscapeBtn");
+if(_lb) _lb.addEventListener("click",function(){ ensureAudio();enterRotated(); });
 $("exitRotateBtn").addEventListener("click",function(){
   ensureAudio();exitRotated();
 });
