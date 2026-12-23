@@ -1,4 +1,4 @@
-var CACHE = 'driving-3d-v2';
+var CACHE = 'driving-3d-v3';
 var ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', function (e) {
   self.skipWaiting();

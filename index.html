@@ -3849,6 +3849,15 @@ requestAnimationFrame(step);
     addPhrase('يا يوسف، ' + body, ['nm_yousef', id]);
   });
 
+  /* the vehicle start line is one clip with the name already inside it */
+  Object.keys(CLIP_TEXT).forEach(function (id) {
+    var mm = /^S_(car|bus|moto|bike)$/.exec(id);
+    if (!mm) return;
+    addPhrase('يا تميم، ' + CLIP_TEXT[id], ['S_' + mm[1] + '_t']);
+    addPhrase('يا محمد، ' + CLIP_TEXT[id], ['S_' + mm[1] + '_m']);
+    addPhrase('يا يوسف، ' + CLIP_TEXT[id], ['S_' + mm[1] + '_y']);
+  });
+
   function resolveIds(text) {
     var s = norm(text);
     if (!s) return null;
