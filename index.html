@@ -2670,7 +2670,7 @@ function confetti(){
 function onCorrect(target){
   state.stars++;state.missionIndex++;
   $("starCount").textContent=state.stars;
-  var praise=pick(PRAISE);
+  var praise=pick((state.player&&state.player!=="tamim")?PRAISE.filter(function(x){return x.indexOf("تميم")<0}):PRAISE);
   $("praiseTxt").textContent=praise;
   $("praise").classList.add("on");
   confetti();sndGood();
@@ -2809,7 +2809,7 @@ $("muteBtn").addEventListener("click",function(){
 $("landscapeBtn").addEventListener("click",function(){
   ensureAudio();enterRotated();
   toast("لف الموبايل على جنبه يا تميم 📱");
-  speak("لف الموبايل على جنبه يا تميم، ويلا نلعب بالعرض");
+  speak("لف الموبايل على جنبه يا "+((PLAYERS[state.player]||PLAYERS.tamim).n)+"، ويلا نلعب بالعرض");
 });
 $("exitRotateBtn").addEventListener("click",function(){
   ensureAudio();exitRotated();
@@ -3204,6 +3204,11 @@ requestAnimationFrame(step);
 
   /* ---------- clip table: id -> text ---------- */
   var CLIP_TEXT = {
+   "nm_tamim": "يا تميم",
+   "nm_mohamed": "يا محمد",
+   "nm_yousef": "يا يوسف",
+   "rot_mohamed": "لف الموبايل على جنبه يا محمد، ويلا نلعب بالعرض",
+   "rot_yousef": "لف الموبايل على جنبه يا يوسف، ويلا نلعب بالعرض",
    "L_A": "يا تميم، يلا روح لحرف الـ A، زي Apple، اتبع السهم واليفط يا بطل",
    "L_B": "يا تميم، يلا روح لحرف الـ B، زي Banana، اتبع السهم واليفط يا بطل",
    "L_C": "يا تميم، يلا روح لحرف الـ C، زي Cat، اتبع السهم واليفط يا بطل",
@@ -3836,6 +3841,7 @@ requestAnimationFrame(step);
 
   /* one recorded sentence per mission, with the name played from its own clip */
   Object.keys(CLIP_TEXT).forEach(function (id) {
+    if (/^(nm_|P_|rot_)/.test(id)) { addPhrase(CLIP_TEXT[id], [id]); return; }
     if (!/^(L_|A_|NA_|NE_|M_|S_)/.test(id)) return;
     var body = CLIP_TEXT[id].replace(/^يا تميم،\s*/, '');
     addPhrase('يا تميم، ' + body, ['nm_tamim', id]);
