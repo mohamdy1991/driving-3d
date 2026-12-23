@@ -404,6 +404,8 @@
     padding:10px 6px 8px;text-align:center;box-shadow:0 5px 0 rgba(23,58,94,.18)}
   .shopCard.equipped{border-color:#38b000;background:#f0fdf4}
   .shopCard .sIcon{font-size:40px;line-height:1.2;display:block}
+  .shopCard .sIcon svg{width:66px;height:auto;display:block;margin:0 auto}
+  .shopCard .sIcon .heroPic{display:block}
   .shopCard .sName{font-size:16px;font-weight:900;color:#173a5e;line-height:1.2;min-height:38px;
     display:flex;align-items:center;justify-content:center}
   .shopCard button{border-radius:999px;font-size:16px;font-weight:900;padding:7px 14px;color:#fff;
@@ -2576,22 +2578,22 @@ var VEHICLE_BASE={car:"car",bus:"bus",moto:"moto",bike:"bike",
 var DEFAULT_PAINT={car:0xe63946,bus:0xffb703,moto:0x4361ee,bike:0x06a77d};
 function vehBase(){return VEHICLE_BASE[state.vehicleId]||"car"}
 var SHOP_ITEMS=[
- {id:"color-red",cat:"🎨 لون العربية",icon:"🔴",name:"أحمر",price:3,kind:"color",color:0xe63946},
+ {id:"color-red",cat:"🎨 لون العربية",icon:"🔴",name:"أحمر",price:5,kind:"color",color:0xe63946},
  {id:"color-blue",cat:"🎨 لون العربية",icon:"🔵",name:"أزرق",price:5,kind:"color",color:0x4361ee},
  {id:"color-green",cat:"🎨 لون العربية",icon:"🟢",name:"أخضر",price:5,kind:"color",color:0x06a77d},
- {id:"color-pink",cat:"🎨 لون العربية",icon:"🩷",name:"بينك",price:8,kind:"color",color:0xf72585},
- {id:"color-gold",cat:"🎨 لون العربية",icon:"🌟",name:"دهبي",price:25,kind:"color",color:0xffb703},
- {id:"acc-flag",cat:"🎀 زينة العربية",icon:"🚩",name:"علم بيطير",price:4,kind:"accessory"},
- {id:"acc-balloons",cat:"🎀 زينة العربية",icon:"🎈",name:"بالونات",price:6,kind:"accessory"},
- {id:"acc-partyhat",cat:"🎀 زينة العربية",icon:"🥳",name:"طاقية حفلة",price:8,kind:"accessory"},
- {id:"acc-sunglasses",cat:"🎀 زينة العربية",icon:"🕶️",name:"نضارة شمس",price:10,kind:"accessory"},
- {id:"acc-crown",cat:"🎀 زينة العربية",icon:"👑",name:"تاج الملك",price:15,kind:"accessory"},
+ {id:"color-pink",cat:"🎨 لون العربية",icon:"🩷",name:"بينك",price:5,kind:"color",color:0xf72585},
+ {id:"color-gold",cat:"🎨 لون العربية",icon:"🌟",name:"دهبي",price:5,kind:"color",color:0xffb703},
+ {id:"acc-flag",cat:"🎀 زينة العربية",icon:"🚩",name:"علم بيطير",price:5,kind:"accessory"},
+ {id:"acc-balloons",cat:"🎀 زينة العربية",icon:"🎈",name:"بالونات",price:5,kind:"accessory"},
+ {id:"acc-partyhat",cat:"🎀 زينة العربية",icon:"🥳",name:"طاقية حفلة",price:5,kind:"accessory"},
+ {id:"acc-sunglasses",cat:"🎀 زينة العربية",icon:"🕶️",name:"نضارة شمس",price:5,kind:"accessory"},
+ {id:"acc-crown",cat:"🎀 زينة العربية",icon:"👑",name:"تاج الملك",price:5,kind:"accessory"},
  {id:"horn-bell",cat:"📯 كلاكسات مضحكة",icon:"🔔",name:"جرس",price:5,kind:"horn"},
- {id:"horn-funny",cat:"📯 كلاكسات مضحكة",icon:"🤪",name:"كلاكس مضحك",price:7,kind:"horn"},
- {id:"horn-siren",cat:"📯 كلاكسات مضحكة",icon:"🚨",name:"صفارة",price:12,kind:"horn"},
- {id:"trail-gold",cat:"✨ أثر ورا العربية",icon:"⭐",name:"نجوم دهبية",price:18,kind:"trail"},
- {id:"trail-rainbow",cat:"✨ أثر ورا العربية",icon:"🌈",name:"قوس قزح",price:30,kind:"trail"},
- {id:"confetti-plus",cat:"🎉 احتفال كبير",icon:"🎆",name:"ألعاب نارية",price:20,kind:"confetti"},
+ {id:"horn-funny",cat:"📯 كلاكسات مضحكة",icon:"🤪",name:"كلاكس مضحك",price:5,kind:"horn"},
+ {id:"horn-siren",cat:"📯 كلاكسات مضحكة",icon:"🚨",name:"صفارة",price:5,kind:"horn"},
+ {id:"trail-gold",cat:"✨ أثر ورا العربية",icon:"⭐",name:"نجوم دهبية",price:5,kind:"trail"},
+ {id:"trail-rainbow",cat:"✨ أثر ورا العربية",icon:"🌈",name:"قوس قزح",price:5,kind:"trail"},
+ {id:"confetti-plus",cat:"🎉 احتفال كبير",icon:"🎆",name:"ألعاب نارية",price:5,kind:"confetti"},
  {id:"hero-cat",cat:"🦸 عربيات الأبطال",icon:"🐱",name:"عربية بطل القطة",price:5,kind:"vehicle"},
  {id:"hero-star",cat:"🦸 عربيات الأبطال",icon:"⭐",name:"أتوبيس بطل النجمة",price:5,kind:"vehicle"},
  {id:"hero-green",cat:"🦸 عربيات الأبطال",icon:"💚",name:"شاحنة البطل الأخضر",price:5,kind:"vehicle"},
@@ -2960,6 +2962,22 @@ function updateFireworks(dt){
 /* ---- shop UI ---- */
 var shopOpen=false;
 function shopSay(text){$("shopMsg").textContent=text}
+/* hero vehicles show the real vehicle drawing, tinted, instead of an emoji */
+(function(){
+  var base={ "hero-cat":"car","hero-star":"bus","hero-green":"bus",
+             "hero-web":"car","hero-bolt":"moto","hero-night":"car" };
+  var tint={ "hero-cat":"hue-rotate(265deg) saturate(1.5)",
+             "hero-star":"hue-rotate(25deg) saturate(1.6)",
+             "hero-green":"hue-rotate(95deg) saturate(1.4)",
+             "hero-web":"hue-rotate(190deg) saturate(0.8) brightness(0.85)",
+             "hero-bolt":"hue-rotate(-15deg) saturate(1.8) brightness(1.05)",
+             "hero-night":"hue-rotate(215deg) saturate(1.2) brightness(0.7)" };
+  SHOP_ITEMS.forEach(function(it){
+    if(it.kind!=="vehicle"||!base[it.id])return;
+    it.icon='<span class="heroPic" style="filter:'+(tint[it.id]||"none")+'">'+
+      vehicleIcons[base[it.id]]+'</span>';
+  });
+})();
 function renderShop(){
   refreshStarUI();
   $("shopTitle").textContent="🛒 محل نجوم "+playerName;
@@ -2974,7 +2992,7 @@ function renderShop(){
       var card=document.createElement("div");
       card.className="shopCard"+(isEquipped(it)?" equipped":"");
       var icon=document.createElement("span");icon.className="sIcon";
-      icon.textContent=it.icon;card.appendChild(icon);
+      icon.innerHTML=it.icon;card.appendChild(icon);
       var nm=document.createElement("div");nm.className="sName";
       nm.textContent=it.name;card.appendChild(nm);
       var btn=document.createElement("button");
@@ -3074,6 +3092,8 @@ function refreshHeroCards(){
   });
 }
 function buildHeroCards(){
+  var hr=$("heroRow"); if(hr) hr.style.display="none";
+  return;
   var row=$("heroRow");
   SHOP_ITEMS.filter(function(it){return it.kind==="vehicle"}).forEach(function(it){
     var b=document.createElement("button");
