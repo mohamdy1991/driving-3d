@@ -1971,7 +1971,7 @@ var guideArrow=null;
     stand.scale.setScalar(1.7);
     /* the cut-out shape spans +-1.2, so 2.1 sits its bottom edge just
        above the asphalt instead of burying a third of it in the road */
-    stand.position.set(0,2.11,0);stand.visible=false;g.add(stand);
+    stand.position.set(0,2.62,0);stand.visible=false;g.add(stand);
     scene.add(g);
     signposts.push({x:x,z:z,group:g,pole:pole,board:board,boardMat:boardMat,
       arrow:arrow,stand:stand,dir:null,phase:rand(0,Math.PI*2)});
@@ -2186,12 +2186,15 @@ function spawnCustomer(){
   hidePaxBubble();
 }
 
+var paxHintTimer=null;
 function paxHint(text){
   var el=$("paxBubble");
   if(!el)return;
+  clearTimeout(paxHintTimer);
   if(!text){el.classList.remove("on");return;}
   $("paxBubbleTxt").textContent=text;
   el.classList.add("on");
+  paxHintTimer=setTimeout(function(){el.classList.remove("on");},3800);
 }
 function hidePaxBubble(){paxHint("");}
 
