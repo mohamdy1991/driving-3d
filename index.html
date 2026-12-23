@@ -2855,8 +2855,27 @@ $("startBtn").addEventListener("click",function(){
   sndHorn(state.vehicleId);
   nextMission(false);
   var vname=VEHICLES.filter(function(v){return v.id===state.vehicleId})[0].name;
-  speak("يا "+((PLAYERS[state.player]||PLAYERS.tamim).n)+"، سوق "+VEH_SENT[state.vehicleId]+" بشويش");
-  setTimeout(function(){ if(state.playing&&state.mission) speak(missionSpeech(state.mission)); },3300);
+  var startText="يا "+((PLAYERS[state.player]||PLAYERS.tamim).n)+"، سوق "+VEH_SENT[state.vehicleId]+" بشويش";
+  speak(startText);
+  (function(){
+    var pid=state.player||"tamim";
+    var sfx=pid==="tamim"?"t":(pid==="mohamed"?"m":"y");
+    var fired=false;
+    function go(){ if(fired)return; fired=true; if(state.playing&&state.mission) speak(missionSpeech(state.mission)); }
+    var waited=null;
+    try{
+      var probe=new Audio();
+      probe.preload="metadata";
+      probe.addEventListener("loadedmetadata",function(){
+        var d=(isFinite(probe.duration)&&probe.duration>0)?probe.duration:3.2;
+        if(waited)clearTimeout(waited);
+        waited=setTimeout(go,d*1000+450);
+      });
+      probe.addEventListener("error",function(){ if(waited)clearTimeout(waited); waited=setTimeout(go,3200); });
+      probe.src="audio/S_"+state.vehicleId+"_"+sfx+".m4a";
+    }catch(e){}
+    if(!waited) waited=setTimeout(go,3200);
+  })();
 });
 /* ================= main loop ================= */
 var clock=new THREE.Clock();
