@@ -467,6 +467,11 @@
     <h1>🚗 مدينة تميم 🚦</h1>
     <p>اختار هتسوق إيه النهارده يا بطل؟</p>
   </div>
+  <div id="nameRow" style="display:flex;gap:10px;justify-content:center;margin:0 0 10px">
+    <button class="modeBtn sel" data-player="tamim">تميم</button>
+    <button class="modeBtn" data-player="mohamed">محمد</button>
+    <button class="modeBtn" data-player="yousef">يوسف</button>
+  </div>
   <div id="vehicleRow"></div>
   <div id="modeRow">
     <button class="modeBtn sel" data-mode="mix">🎲 الكل</button>
@@ -2400,7 +2405,14 @@ function addDoors(g,kind,color){
   return out;
 }
 
+function missionSpeech(m){
+  var out=_missionSpeech(m);
+  var p=PLAYERS[state.player]||PLAYERS.tamim;
+  if(p.n!=="تميم") out=out.replace(/^يا تميم/,"يا "+p.n);
+  return out;
+}
 var VEH_SENT={car:"العربية",bus:"الأتوبيس",moto:"الموتوسيكل",bike:"العجلة"};
+var PLAYERS={tamim:{n:"تميم",id:"nm_tamim"},mohamed:{n:"محمد",id:"nm_mohamed"},yousef:{n:"يوسف",id:"nm_yousef"}};
 var state={
   playing:false,vehicleId:"car",mode:"mix",caseMode:"capital",
   ranges:{letterEn:[0,7],letterAr:[0,7],number:[1,100]},
@@ -2590,7 +2602,7 @@ function spawnTargets(){
   updateSignposts();
   $("guide").classList.add("on");
 }
-function missionSpeech(m){
+function _missionSpeech(m){
   var tail="، اتبع السهم واليفط يا بطل",d=m.correct;
   if(m.kind==="letterEn")
     return "يا تميم، يلا روح لحرف الـ "+d.g+"، زي "+d.word+tail;
@@ -2843,7 +2855,7 @@ $("startBtn").addEventListener("click",function(){
   sndHorn(state.vehicleId);
   nextMission(false);
   var vname=VEHICLES.filter(function(v){return v.id===state.vehicleId})[0].name;
-  speak("يلا بينا يا تميم! سوق "+VEH_SENT[state.vehicleId]+" بشويش");
+  speak("يا "+((PLAYERS[state.player]||PLAYERS.tamim).n)+"، سوق "+VEH_SENT[state.vehicleId]+" بشويش");
   setTimeout(function(){ if(state.playing&&state.mission) speak(missionSpeech(state.mission)); },3300);
 });
 /* ================= main loop ================= */
@@ -3822,9 +3834,13 @@ requestAnimationFrame(step);
   var START_PREFIX = norm('يلا بينا يا تميم! سوق الـ');
   var START_MID = norm('بشويش');
 
-  /* whole-sentence clips win over any composed segments */
+  /* one recorded sentence per mission, with the name played from its own clip */
   Object.keys(CLIP_TEXT).forEach(function (id) {
-    if (/^(L_|A_|NA_|NE_|M_|S_|P_|ROT)/.test(id)) addPhrase(CLIP_TEXT[id], [id]);
+    if (!/^(L_|A_|NA_|NE_|M_|S_)/.test(id)) return;
+    var body = CLIP_TEXT[id].replace(/^يا تميم،\s*/, '');
+    addPhrase('يا تميم، ' + body, ['nm_tamim', id]);
+    addPhrase('يا محمد، ' + body, ['nm_mohamed', id]);
+    addPhrase('يا يوسف، ' + body, ['nm_yousef', id]);
   });
 
   function resolveIds(text) {
@@ -4200,6 +4216,20 @@ state.camZoom=1;
   function bind(el,f){ if(!el)return; el.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();f();},true); el.addEventListener('touchstart',function(e){e.stopPropagation();},true); }
   bind(zi,function(){set(state.camZoom-0.15);});
   bind(zo,function(){set(state.camZoom+0.15);});
+})();
+</script>
+<script>
+(function(){
+  document.querySelectorAll('[data-player]').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('[data-player]').forEach(function(x){x.classList.remove('sel')});
+      b.classList.add('sel');
+      state.player=b.dataset.player;
+      var t=document.getElementById('title');
+      if(t){var h=t.querySelector('h1'); if(h) h.textContent='🚗 مدينة '+(PLAYERS[state.player]||PLAYERS.tamim).n+' 🚦';}
+      try{ speak((PLAYERS[state.player]||PLAYERS.tamim).n==="تميم"?"يا تميم":"يا "+(PLAYERS[state.player]||PLAYERS.tamim).n); }catch(e){}
+    });
+  });
 })();
 </script>
 </body>
