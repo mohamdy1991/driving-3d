@@ -1,6 +1,12 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#87CEEB">
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light">
@@ -364,15 +370,16 @@
   }
   /* the customer's request, in a speech bubble */
   #paxBubble{position:absolute;left:50%;bottom:calc(196px + max(env(safe-area-inset-bottom),var(--bottom-padding,0px)));
-    transform:translateX(-50%) translateY(10px);opacity:0;pointer-events:none;z-index:7;
-    transition:opacity .25s,transform .25s;max-width:74%}
+    transform:translateX(-50%) translateY(8px);opacity:0;pointer-events:none;z-index:7;
+    transition:opacity .25s,transform .25s;width:auto;max-width:min(46vw,290px)}
   #paxBubble.on{opacity:1;transform:translateX(-50%) translateY(0)}
   #paxBubble .bubbleIn{position:relative;background:rgba(255,255,255,.97);color:#173a5e;
-    border:4px solid #2ec4b6;border-radius:24px;padding:10px 22px;font-weight:900;
-    font-size:clamp(17px,4vw,26px);box-shadow:0 8px 0 rgba(26,138,127,.35),0 14px 28px rgba(0,40,80,.28);
-    white-space:nowrap}
-  #paxBubble .bubbleIn:after{content:"";position:absolute;left:50%;bottom:-16px;margin-left:-12px;
-    width:0;height:0;border:12px solid transparent;border-top-color:#2ec4b6}
+    border:3px solid #2ec4b6;border-radius:13px;padding:4px 10px;font-weight:800;
+    font-size:clamp(12px,2.1vw,16px);line-height:1.35;box-sizing:border-box;max-width:100%;
+    box-shadow:0 3px 0 rgba(26,138,127,.3),0 6px 13px rgba(0,40,80,.2);
+    white-space:normal;text-align:center;overflow-wrap:break-word}
+  #paxBubble .bubbleIn:after{content:"";position:absolute;left:50%;bottom:-8px;margin-left:-6px;
+    width:0;height:0;border:6px solid transparent;border-top-color:#2ec4b6}
 </style>
 </head>
 <body>
@@ -818,7 +825,7 @@ function roundRect(ctx,x,y,w,h,r){
   ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
 }
 /* ================= city ================= */
-var ROAD_W=14,PITCH=40,STREETS=[-120,-80,-40,0,40,80,120],BLOCKS=[-100,-60,-20,20,60,100],CITY_EDGE=127,CITY_HALF=120,CITY_OUT=136;
+var ROAD_W=14,PITCH=64,STREETS=[-128,-64,0,64,128],BLOCKS=[-96,-32,32,96],CITY_EDGE=135,CITY_HALF=128,CITY_OUT=144;
 function nearestStreet(c){var e=STREETS[STREETS.length-1];return Math.max(-e,Math.min(e,Math.round(c/PITCH)*PITCH))}
 function onRoad(x,z){return Math.abs(x)<=CITY_EDGE-0.6&&Math.abs(z)<=CITY_EDGE-0.6&&
   (Math.abs(x-nearestStreet(x))<=ROAD_W/2-0.8||Math.abs(z-nearestStreet(z))<=ROAD_W/2-0.8)}
@@ -989,20 +996,20 @@ function makeCity(){
   /* blocks between streets: sidewalk, buildings, trees */
   var swMat=new THREE.MeshStandardMaterial({map:sidewalkTexture,roughness:0.95});
   BLOCKS.forEach(function(bx){BLOCKS.forEach(function(bz){
-    var slab=new THREE.Mesh(new THREE.BoxGeometry(22,0.22,22),swMat);
+    var slab=new THREE.Mesh(new THREE.BoxGeometry(46,0.22,46),swMat);
     slab.position.set(bx,0.11,bz);slab.receiveShadow=true;scene.add(slab);
-    var lawn=new THREE.Mesh(new THREE.BoxGeometry(19.4,0.3,19.4),
+    var lawn=new THREE.Mesh(new THREE.BoxGeometry(43,0.3,43),
       new THREE.MeshStandardMaterial({map:grassTexture,roughness:1}));
     lawn.position.set(bx,0.15,bz);lawn.receiveShadow=true;scene.add(lawn);
-    var spots=shuffle([[-5,-5],[5,-5],[-5,5],[5,5]]);
-    var nb=2+(Math.random()<0.6?1:0);
+    var spots=shuffle([[-13,-13],[0,-13],[13,-13],[-13,0],[13,0],[-13,13],[0,13],[13,13]]);
+    var nb=4+(Math.random()<0.5?1:0);
     for(var i=0;i<nb;i++){
-      var b=makeBuilding();b.scale.setScalar(0.78);
+      var b=makeBuilding();b.scale.setScalar(0.85);
       b.position.set(bx+spots[i][0],0.3,bz+spots[i][1]);
       b.rotation.y=Math.floor(rand(0,4))*Math.PI/2;
       scene.add(b);
     }
-    var corners=shuffle([[-9,-9],[9,-9],[-9,9],[9,9]]);
+    var corners=shuffle([[-19,-19],[19,-19],[-19,19],[19,19]]);
     for(var t=0;t<3;t++){
       var tree=makeTree();
       tree.position.set(bx+corners[t][0],0.22,bz+corners[t][1]);
@@ -1011,7 +1018,7 @@ function makeCity(){
     if(Math.random()<0.45){
       var parked=makeParkedCar();
       var west=Math.random()<0.5;
-      parked.position.set(bx+(west?-12.6:12.6),0,bz+rand(-6,6));
+      parked.position.set(bx+(west?-24.5:24.5),0,bz+rand(-10,10));
       parked.rotation.y=west?0:Math.PI;
       parked.traverse(function(o){if(o.isMesh)o.castShadow=true});
       scene.add(parked);
@@ -1954,7 +1961,7 @@ var guideArrow=null;
     var paint=new THREE.Mesh(flatGeo,paintMat);
     paint.position.y=0.008;paint.renderOrder=3;arrow.add(paint);
     arrow.userData.paintMat=paintMat;
-    arrow.position.set(0,0.055,0);arrow.visible=false;g.add(arrow);
+    arrow.position.set(0,0.12,0);arrow.visible=false;g.add(arrow);
     var stand=new THREE.Group();
     var flip=new THREE.Group();stand.add(flip);
     var srim=new THREE.Mesh(standGeo,edgeStandMat);
@@ -1962,7 +1969,9 @@ var guideArrow=null;
     flip.add(new THREE.Mesh(standGeo,paintStandMat));
     stand.userData.flip=flip;
     stand.scale.setScalar(1.7);
-    stand.position.set(0,1.42,0);stand.visible=false;g.add(stand);
+    /* the cut-out shape spans +-1.2, so 2.1 sits its bottom edge just
+       above the asphalt instead of burying a third of it in the road */
+    stand.position.set(0,2.11,0);stand.visible=false;g.add(stand);
     scene.add(g);
     signposts.push({x:x,z:z,group:g,pole:pole,board:board,boardMat:boardMat,
       arrow:arrow,stand:stand,dir:null,phase:rand(0,Math.PI*2)});
@@ -2598,6 +2607,7 @@ function showMission(){
   }
 }
 function nextMission(speakIt){
+  hidePaxBubble();
   state.mission=makeMission();
   showMission();spawnTargets();
   spawnCustomer();
@@ -2829,12 +2839,14 @@ function step(){
       if(locked)steerInput=0;
       steerInput=Math.max(-1,Math.min(1,steerInput));
       state.steer+=(steerInput-state.steer)*Math.min(1,dt*9);
-      var cruise=state.celebrating>0?7:11.5;
+      var cruise=11.5;
       var locked=state.lockControls===true;
       var gassing=!locked&&(held.gas||keys.ArrowUp);
       var braking=!locked&&(held.brake||keys.ArrowDown);
-      var targetSpeed=locked?0:cruise;
-      if(gassing)targetSpeed=vehicle.maxSpeed;
+      /* no gas: the car stands still. Gas: a calm pace, halfway between
+         the old no-gas roll and the vehicle's full speed. */
+      var targetSpeed=0;
+      if(gassing)targetSpeed=cruise+(vehicle.maxSpeed-cruise)*0.5;
       /* brake pedal like a real car: press to slow down and stop, keep
          holding and the vehicle reverses backwards (gentle, capped) */
       if(braking)targetSpeed=-6.5;
@@ -2915,13 +2927,17 @@ function step(){
              crossings share the same forward distance, so pick the one
              nearest the car: the crossing in front, not one off to the
              side that the car is not driving towards. */
-          if(ahead>3&&dd<58&&dd<bestDd){bestDd=dd;bestAhead=ahead;bestSp=sp;}
+          if(ahead>3&&dd<150&&dd<bestDd){bestDd=dd;bestAhead=ahead;bestSp=sp;}
         });
       }
       signposts.forEach(function(sp){
         if(!sp.dir||!state.targetPos||state.leg==="pickup"){sp.group.visible=false;sp.arrow.visible=false;sp.stand.visible=false;return}
         var d=Math.hypot(sp.x-state.x,sp.z-state.z);
-        sp.group.visible=d<60;
+        /* the arrow is drawn from far away so the child can see where to
+           go long before the crossing; the signpost board itself still
+           only appears up close, so the city does not fill with signs */
+        sp.group.visible=d<170;
+        sp.pole.visible=d<62;
         if(!sp.group.visible){sp.arrow.visible=false;sp.stand.visible=false;return}
         var faceA=Math.atan2(state.x-(sp.x+sp.pole.position.x),
                              state.z-(sp.z+sp.pole.position.z));
@@ -2959,9 +2975,9 @@ function step(){
           /* flat on the tarmac: it never lifts, it only breathes a
              little in size and glow so the eye catches it */
           var pulse=reduceMotion?0:Math.sin(t*2.6+sp.phase);
-          var as=1.7+pulse*0.05;
-          sp.arrow.scale.set(as,1,as*1.55);
-          sp.arrow.position.y=0.055;
+          var as=2.0+pulse*0.06;
+          sp.arrow.scale.set(as,1,as*1.75);
+          sp.arrow.position.y=0.12;
           var pm=sp.arrow.userData.paintMat;
           if(pm)pm.emissiveIntensity=0.45+(reduceMotion?0:Math.max(0,pulse)*0.35);
         }
@@ -3867,5 +3883,9 @@ requestAnimationFrame(step);
   }
   ['pointerup','click','touchend','keydown'].forEach(function(t){document.addEventListener(t,fs,true);});
 })();
+</script>
+<script>
+if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
+</script>
 </body>
 </html>
