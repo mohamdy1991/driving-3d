@@ -1923,9 +1923,9 @@ var guideArrow=null;
      origin so the white rim scales evenly around it. */
   function standArrowGeo(){
     var sh=new THREE.Shape();
-    sh.moveTo(-1.65,-0.95);sh.lineTo(0.25,-0.95);sh.lineTo(0.25,-1.2);
-    sh.lineTo(1.65,0);sh.lineTo(0.25,1.2);sh.lineTo(0.25,0.95);
-    sh.lineTo(-1.65,0.95);sh.closePath();
+    sh.moveTo(-1.65,-0.5);sh.lineTo(0.3,-0.5);sh.lineTo(0.3,-1.45);
+    sh.lineTo(1.95,0);sh.lineTo(0.3,1.45);sh.lineTo(0.3,0.5);
+    sh.lineTo(-1.65,0.5);sh.closePath();
     return new THREE.ShapeGeometry(sh);
   }
   var standGeo=standArrowGeo();
@@ -1976,10 +1976,10 @@ var guideArrow=null;
     srim.scale.setScalar(1.09);srim.position.z=-0.05;flip.add(srim);
     flip.add(new THREE.Mesh(standGeo,paintStandMat));
     stand.userData.flip=flip;
-    stand.scale.setScalar(1.7);
+    stand.scale.setScalar(2.3);
     /* the cut-out shape spans +-1.2, so 2.1 sits its bottom edge just
        above the asphalt instead of burying a third of it in the road */
-    stand.position.set(0,2.62,0);stand.visible=false;g.add(stand);
+    stand.position.set(0,3.45,0);stand.visible=false;g.add(stand);
     scene.add(g);
     signposts.push({x:x,z:z,group:g,pole:pole,board:board,boardMat:boardMat,
       arrow:arrow,stand:stand,dir:null,phase:rand(0,Math.PI*2)});
@@ -2974,7 +2974,7 @@ function step(){
         /* the arrow is drawn from far away so the child can see where to
            go long before the crossing; the signpost board itself still
            only appears up close, so the city does not fill with signs */
-        sp.group.visible=d<170;
+        sp.group.visible=d<260;
         sp.pole.visible=d<62;
         if(!sp.group.visible){sp.arrow.visible=false;sp.stand.visible=false;return}
         var faceA=Math.atan2(state.x-(sp.x+sp.pole.position.x),
@@ -3033,15 +3033,7 @@ function step(){
         var gdist=Math.hypot(gdx,gdz);
         var rel=wrapAngle(Math.atan2(gdx,-gdz)-state.heading);
         $("guideArrowSvg").style.transform="rotate("+(rel*180/Math.PI)+"deg)";
-        /* target behind you: one arrow over the car pointing backwards */
-        if(guideArrow){
-          var bhx=Math.sin(state.heading),bhz=-Math.cos(state.heading);
-          if(gdx*bhx+gdz*bhz<-8){
-            guideArrow.visible=true;
-            guideArrow.position.set(state.x,3.35+Math.sin(t*2.4)*0.12,state.z);
-            guideArrow.rotation.set(0,Math.atan2(bhx,bhz),0);
-          }else{guideArrow.visible=false;}
-        }
+        if(guideArrow) guideArrow.visible=false;
         var aligned=Math.abs(rel)<0.45;
         if(aligned!==state._aligned){
           state._aligned=aligned;
