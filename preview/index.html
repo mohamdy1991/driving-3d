@@ -736,7 +736,7 @@ function glbAccessor(g,bin,i){
   }
   return out;
 }
-function glbTexture(g,bin,ti){
+function glbTexture(g,bin,ti,srgb){
   try{
     var t=g.textures[ti],im=g.images[t.source];
     if(!im||im.bufferView===undefined)return null;
@@ -745,7 +745,7 @@ function glbTexture(g,bin,ti){
     var url=URL.createObjectURL(new Blob([bytes],{type:im.mimeType||"image/png"}));
     var tex=new THREE.TextureLoader().load(url,function(){URL.revokeObjectURL(url);},
       undefined,function(){GLB_WARN.push("texture failed: "+ti)});
-    tex.colorSpace=THREE.SRGBColorSpace;
+    tex.colorSpace=srgb===false?THREE.NoColorSpace:THREE.SRGBColorSpace;
     tex.flipY=false;
     tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
     tex.anisotropy=4;
@@ -760,7 +760,21 @@ function glbMaterial(g,bin,mi,cache){
   var opts={roughness:0.85,metalness:0};
   var bcf=pbr.baseColorFactor;
   opts.color=bcf?new THREE.Color().setRGB(bcf[0],bcf[1],bcf[2]):new THREE.Color(0xffffff);
-  if(pbr.roughnessFactor!=null)opts.roughness=Math.max(0.35,Math.min(1,pbr.roughnessFactor));
+  var hasMR=pbr.metallicRoughnessTexture!==undefined;
+  if(hasMR){
+    /* a real PBR surface: metalness and roughness come from the ORM map,
+       read linear so they are not gamma-corrected twice */
+    opts.metalness=pbr.metallicFactor==null?1:pbr.metallicFactor;
+    opts.roughness=pbr.roughnessFactor==null?1:pbr.roughnessFactor;
+    var mr=glbTexture(g,bin,pbr.metallicRoughnessTexture.index,false);
+    if(mr){opts.metalnessMap=mr;opts.roughnessMap=mr;}
+  }else if(pbr.roughnessFactor!=null){
+    opts.roughness=Math.max(0.35,Math.min(1,pbr.roughnessFactor));
+  }
+  if(m.normalTexture){
+    var nmt=glbTexture(g,bin,m.normalTexture.index,false);
+    if(nmt)opts.normalMap=nmt;
+  }
   if(pbr.baseColorTexture){
     var tex=glbTexture(g,bin,pbr.baseColorTexture.index);
     if(tex){
@@ -864,6 +878,7 @@ function modelInstance(src,scale,rotY){
 }
 
 var MODEL_FILES={
+  sports_car:"models/red_sports_car.glb",
   kart_oobi:"models/kart_oobi.glb",
   kart_ooli:"models/kart_ooli.glb",
   moto:"models/blue_street_motorbike.glb",
@@ -902,6 +917,15 @@ function glbVehicle(cfg){
         if(o.name&&/^wheel/i.test(o.name))wheels.push(o);
       });
     }
+    if(cfg.splitWheels){
+      var one=null;
+      model.traverse(function(o){if(o.isMesh&&!one)one=o;});
+      if(one){
+        var wbox=new THREE.Box3().setFromObject(model);
+        var pv=splitWheelRims(one,wbox);
+        for(var q=0;q<pv.length;q++)wheels.push(pv[q]);
+      }
+    }
     if(cfg.rider){
       var r=makeRider(cfg.rider.helmet,cfg.rider.shirt,{x:0.6,y:0.46,z:-0.9});
       r.position.set(0,cfg.rider.y,cfg.rider.z);
@@ -913,6 +937,79 @@ function glbVehicle(cfg){
     if(window.console)console.warn("vehicle model",cfg.file,e);
   });
   return spec;
+}
+
+/* Some cars arrive as one welded mesh with the wheels fused to the body.
+   Their rims are separate closed shells sitting out at the wheel positions,
+   so find the connected pieces, keep the ones centred on the four wheel
+   spots and give each its own pivot so it can spin. The tyres stay with
+   the body, which is how the model is built. */
+function splitWheelRims(mesh,box){
+  var geo=mesh.geometry;
+  if(!geo.index)return [];
+  var idx=geo.index.array,pos=geo.attributes.position.array;
+  var nv=geo.attributes.position.count,nt=idx.length/3;
+  var par=new Int32Array(nv),i,t;
+  for(i=0;i<nv;i++)par[i]=i;
+  function find(a){while(par[a]!==a){par[a]=par[par[a]];a=par[a];}return a;}
+  for(t=0;t<nt;t++){
+    var a=find(idx[t*3]),bq=find(idx[t*3+1]),c=find(idx[t*3+2]);
+    if(bq!==a)par[bq]=a;
+    c=find(idx[t*3+2]);
+    if(c!==a)par[c]=a;
+  }
+  var info={},order=[];
+  for(t=0;t<nt;t++){
+    var r=find(idx[t*3]),rec=info[r];
+    if(!rec){
+      rec=info[r]={n:0,sx:0,sy:0,sz:0,minx:1e9,maxx:-1e9,miny:1e9,maxy:-1e9,minz:1e9,maxz:-1e9,tris:[]};
+      order.push(r);
+    }
+    rec.n++;rec.tris.push(t);
+    for(var k=0;k<3;k++){
+      var v=idx[t*3+k],x=pos[v*3],y=pos[v*3+1],z=pos[v*3+2];
+      rec.sx+=x;rec.sy+=y;rec.sz+=z;
+      if(x<rec.minx)rec.minx=x; if(x>rec.maxx)rec.maxx=x;
+      if(y<rec.miny)rec.miny=y; if(y>rec.maxy)rec.maxy=y;
+      if(z<rec.minz)rec.minz=z; if(z>rec.maxz)rec.maxz=z;
+    }
+  }
+  var size=new THREE.Vector3();box.getSize(size);
+  var xt=size.x*0.42,zt=size.z*0.21;
+  var body=[],rims=[];
+  for(i=0;i<order.length;i++){
+    var rr=info[order[i]],cx=rr.sx/(rr.n*3),cz=rr.sz/(rr.n*3);
+    if(rr.n>100&&Math.abs(cx)>xt&&Math.abs(cz)>zt)rims.push(rr);
+    else for(t=0;t<rr.tris.length;t++)body.push(rr.tris[t]);
+  }
+  function geoFor(list){
+    var g2=new THREE.BufferGeometry();
+    g2.setAttribute("position",geo.attributes.position);
+    if(geo.attributes.normal)g2.setAttribute("normal",geo.attributes.normal);
+    if(geo.attributes.uv)g2.setAttribute("uv",geo.attributes.uv);
+    var arr=new Uint32Array(list.length*3);
+    for(var q=0;q<list.length;q++){
+      arr[q*3]=idx[list[q]*3];arr[q*3+1]=idx[list[q]*3+1];arr[q*3+2]=idx[list[q]*3+2];
+    }
+    g2.setIndex(new THREE.BufferAttribute(arr,1));
+    g2.computeBoundingSphere();
+    return g2;
+  }
+  mesh.geometry=geoFor(body);
+  var pivots=[];
+  for(i=0;i<rims.length;i++){
+    var w=rims[i];
+    var cxx=(w.minx+w.maxx)/2,cyy=(w.miny+w.maxy)/2,czz=(w.minz+w.maxz)/2;
+    var pivot=new THREE.Group();
+    pivot.position.set(cxx,cyy,czz);
+    var wm=new THREE.Mesh(geoFor(w.tris),mesh.material);
+    wm.position.set(-cxx,-cyy,-czz);
+    wm.castShadow=true;wm.receiveShadow=true;
+    pivot.add(wm);
+    mesh.parent.add(pivot);
+    pivots.push(pivot);
+  }
+  return pivots;
 }
 
 /* ---- scenery: stable pseudo random, same city on every load ---- */
@@ -1922,8 +2019,7 @@ var vehicleBuilders={car:buildCar,bus:buildBus,moto:buildMoto,bike:buildBike};
 /* the four vehicles are the real 3D models now; ids and every driving
    number (speed, acceleration, lean, camera) are the ones they had */
 vehicleBuilders.car=function(){
-  return glbVehicle({file:MODEL_FILES.kart_oobi,flip:true,scale:2.58,spin:true,hide:['character'],
-    rider:{helmet:0x4361ee,shirt:0xffb703,y:0.95,z:0.30,s:0.70},
+  return glbVehicle({file:MODEL_FILES.sports_car,flip:true,scale:2.37,splitWheels:true,
     lean:0.05,camH:4.5,camD:15.0,maxSpeed:30,accel:13});
 };
 vehicleBuilders.bus=function(){
