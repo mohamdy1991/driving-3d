@@ -1334,9 +1334,12 @@ function fillScenery(){
      block shows the same building twice */
   BLD_KEYS.forEach(function(k){
     var src=GLB_SRC[k];if(!src)return;
-    var mh=src.box.max.y-src.box.min.y;
+    /* scale by footprint, not height: some models are long and low, and
+       scaling those by height made them run out over the pavement */
+    var w=src.box.max.x-src.box.min.x,d=src.box.max.z-src.box.min.z;
+    var foot=Math.max(w,d);
     var l=BUILD_SLOTS.filter(function(s){return s.key===k;}).map(function(s){
-      return {x:s.x,y:s.y,z:s.z,rot:s.rot,scale:s.h/mh};
+      return {x:s.x,y:s.y,z:s.z,rot:s.rot,scale:s.h/foot};
     });
     if(l.length)buildInstanced(src,l,{castShadow:false});
   });
