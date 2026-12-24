@@ -890,6 +890,13 @@ function glbVehicle(cfg){
     maxSpeed:cfg.maxSpeed,accel:cfg.accel,wheelSign:cfg.flip?-1:1};
   glbLoad(cfg.file).then(function(src){
     model.add(modelInstance(src,cfg.scale,cfg.flip?Math.PI:0));
+    /* the pack's kart driver is a bald head with a flat pale colour and no
+       detail on the back: from the chase camera it reads as a bare ball in
+       the middle of the road, so the kart is driven without it */
+    if(cfg.hide)cfg.hide.forEach(function(nm){
+      var o=model.getObjectByName(nm);
+      if(o&&o.parent)o.parent.remove(o);
+    });
     if(cfg.spin){
       model.traverse(function(o){
         if(o.name&&/^wheel/i.test(o.name))wheels.push(o);
@@ -1915,11 +1922,11 @@ var vehicleBuilders={car:buildCar,bus:buildBus,moto:buildMoto,bike:buildBike};
 /* the four vehicles are the real 3D models now; ids and every driving
    number (speed, acceleration, lean, camera) are the ones they had */
 vehicleBuilders.car=function(){
-  return glbVehicle({file:MODEL_FILES.kart_oobi,flip:true,scale:2.15,spin:true,
+  return glbVehicle({file:MODEL_FILES.kart_oobi,flip:true,scale:2.58,spin:true,hide:['character'],
     lean:0.05,camH:4.5,camD:15.0,maxSpeed:30,accel:13});
 };
 vehicleBuilders.bus=function(){
-  return glbVehicle({file:MODEL_FILES.kart_ooli,flip:true,scale:2.50,spin:true,
+  return glbVehicle({file:MODEL_FILES.kart_ooli,flip:true,scale:3.00,spin:true,hide:['character'],
     lean:0.02,camH:5.4,camD:18.5,maxSpeed:25,accel:10});
 };
 vehicleBuilders.moto=function(){
