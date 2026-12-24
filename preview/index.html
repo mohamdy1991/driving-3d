@@ -1167,7 +1167,15 @@ function makeDeck(keys){
   };
   return d;
 }
-var TREE_DECK=makeDeck(TREE_KEYS),BLD_DECK=makeDeck(BLD_KEYS),PROP_DECK=makeDeck(PROP_KEYS);
+/* the jacaranda is the heavy one (27k triangles: photogrammetry leaves
+   that will not simplify), so it is dealt once every sixteen trees and the
+   five light kinds fill the rest */
+var TREE_DECK_KEYS=["tree_island1","tree_island2","tree_pine_sapling",
+  "tree_quiver","tree_small2","tree_island1","tree_island2",
+  "tree_pine_sapling","tree_quiver","tree_small2","tree_island1",
+  "tree_island2","tree_pine_sapling","tree_quiver","tree_small2",
+  "tree_jacaranda"];
+var TREE_DECK=makeDeck(TREE_DECK_KEYS),BLD_DECK=makeDeck(BLD_KEYS),PROP_DECK=makeDeck(PROP_KEYS);
 
 function sceneryScale(key){
   var r=TREE_SCALE[key]||[1,1];
@@ -1332,7 +1340,7 @@ function fillScenery(){
   PERIM_TREES.forEach(function(p){tree(p.x,p.z,0.22,false);});
   TREE_KEYS.forEach(function(k){
     var l=treesByKind[k]||[];
-    if(l.length)buildInstanced(GLB_SRC[k],l,{cull:150});
+    if(l.length)buildInstanced(GLB_SRC[k],l,{cull:120});
   });
   /* street props along the pavements, one deck for the whole city so the
      same prop never repeats along a stretch of street */
