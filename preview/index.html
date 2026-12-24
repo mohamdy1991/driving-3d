@@ -1923,10 +1923,12 @@ var vehicleBuilders={car:buildCar,bus:buildBus,moto:buildMoto,bike:buildBike};
    number (speed, acceleration, lean, camera) are the ones they had */
 vehicleBuilders.car=function(){
   return glbVehicle({file:MODEL_FILES.kart_oobi,flip:true,scale:2.58,spin:true,hide:['character'],
+    rider:{helmet:0x4361ee,shirt:0xffb703,y:0.95,z:0.30,s:0.70},
     lean:0.05,camH:4.5,camD:15.0,maxSpeed:30,accel:13});
 };
 vehicleBuilders.bus=function(){
   return glbVehicle({file:MODEL_FILES.kart_ooli,flip:true,scale:3.00,spin:true,hide:['character'],
+    rider:{helmet:0xffb703,shirt:0x2ec4b6,y:1.10,z:0.35,s:0.81},
     lean:0.02,camH:5.4,camD:18.5,maxSpeed:25,accel:10});
 };
 vehicleBuilders.moto=function(){
