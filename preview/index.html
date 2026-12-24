@@ -1283,7 +1283,7 @@ function makeBuilding(){
   var w=rand(8,12),h=rand(9,24),d=rand(8,12);
   var g=new THREE.Group();
   var body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),pick(buildingMats));
-  body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;g.add(body);
+  body.position.y=h/2;body.castShadow=false;body.receiveShadow=true;g.add(body);
   var roof=put(g,rbox(w+0.7,0.8,d+0.7,0.25,pick(roofColors),0.8),0,h+0.35,0);
   if(Math.random()<0.55){ /* shop awning + sign */
     var awn=put(g,box(w*0.72,0.18,2.4,pick(roofColors),0.7),0,3.1,0);
@@ -2024,8 +2024,8 @@ var vehicleBuilders={car:buildCar,bus:buildBus,moto:buildMoto,bike:buildBike};
 /* the four vehicles are the real 3D models now; ids and every driving
    number (speed, acceleration, lean, camera) are the ones they had */
 vehicleBuilders.car=function(){
-  return glbVehicle({file:MODEL_FILES.sports_car,flip:true,scale:2.37,splitWheels:true,
-    lean:0.05,camH:4.5,camD:15.0,maxSpeed:30,accel:13});
+  return glbVehicle({file:MODEL_FILES.sports_car,flip:true,scale:2.73,splitWheels:true,
+    lean:0.05,camH:5.0,camD:16.2,maxSpeed:30,accel:13});
 };
 vehicleBuilders.bus=function(){
   return glbVehicle({file:MODEL_FILES.kart_ooli,flip:true,scale:3.00,spin:true,hide:['character'],
