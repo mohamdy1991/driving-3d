@@ -1203,8 +1203,9 @@ function nearestBlock(c){
    side wall */
 function addBuildingSlot(x,y,z,rot,h){
   var bx=nearestBlock(x),bz=nearestBlock(z),dx=x-bx,dz=z-bz,f=0;
-  if(Math.abs(dx)>=Math.abs(dz))f=dx>0?Math.PI/2:-Math.PI/2;
-  else f=dz>0?0:Math.PI;
+  /* the shopfront is the -z face of these models */
+  if(Math.abs(dx)>=Math.abs(dz))f=dx>0?-Math.PI/2:Math.PI/2;
+  else f=dz>0?Math.PI:0;
   BUILD_SLOTS.push({x:x,y:y,z:z,rot:f,h:h||(9+SRND()*4),key:BLD_DECK.next()});
 }
 function addPropSlot(key,x,y,z,rot,sc){
