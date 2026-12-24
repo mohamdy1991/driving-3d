@@ -930,13 +930,44 @@ function sceneryScale(key){
   var r=TREE_SCALE[key]||PARK_SCALE[key]||[1,1];
   return r[0]+SRND()*(r[1]-r[0]);
 }
+
+/* scenery is drawn as one InstancedMesh per mesh of each model, so a few
+   hundred trees, rocks and bushes cost a handful of draw calls */
+var SCENERY_PLACE={};
+function addPlacement(key,x,y,z,scale,rot){
+  if(!SCENERY_PLACE[key])SCENERY_PLACE[key]=[];
+  SCENERY_PLACE[key].push({x:x,y:y,z:z,scale:scale,rot:rot});
+}
+function buildInstanced(src,list){
+  var b=src.box;
+  var cx=(b.min.x+b.max.x)/2,cz=(b.min.z+b.max.z)/2,my=b.min.y;
+  var pos=new THREE.Matrix4(),rot=new THREE.Matrix4(),sc=new THREE.Matrix4();
+  var base=new THREE.Matrix4(),off=new THREE.Matrix4().makeTranslation(-cx,-my,-cz);
+  src.root.updateMatrixWorld(true);
+  src.root.traverse(function(o){
+    if(!o.isMesh)return;
+    var inst=new THREE.InstancedMesh(o.geometry,o.material,list.length);
+    inst.castShadow=true;inst.receiveShadow=true;
+    var local=o.matrixWorld.clone();
+    for(var i=0;i<list.length;i++){
+      var p=list[i];
+      pos.makeTranslation(p.x,p.y,p.z);
+      rot.makeRotationY(p.rot);
+      sc.makeScale(p.scale,p.scale,p.scale);
+      base.copy(pos).multiply(rot).multiply(sc).multiply(off);
+      inst.setMatrixAt(i,base.clone().multiply(local));
+    }
+    inst.instanceMatrix.needsUpdate=true;
+    inst.computeBoundingSphere();
+    scene.add(inst);
+  });
+}
 function fillScenery(){
   /* the corner and perimeter trees the city already reserved */
   TREE_SLOTS.forEach(function(slot){
     var key=TREE_KEYS[Math.floor(SRND()*TREE_KEYS.length)];
-    var src=GLB_SRC[key];
-    if(!src)return;
-    slot.add(modelInstance(src,sceneryScale(key),SRND()*Math.PI*2));
+    addPlacement(key,slot.position.x,slot.position.y,slot.position.z,
+      sceneryScale(key),SRND()*Math.PI*2);
   });
   /* trees, cactus, rocks and bushes along the pavements: the edge of
      every block, clear of the road (7 from a street) and of the
@@ -948,19 +979,23 @@ function fillScenery(){
       for(di=0;di<dirs.length;di++){
         for(si=0;si<spots.length;si++){
           if(spots[si]===0&&SRND()<0.35)continue;
-          if(SRND()<0.18)continue;
+          if(SRND()<0.10)continue;
           off=spots[si]*7.5;
           px=BLOCKS[bi]+(dirs[di][1]!==0?off:dirs[di][0]*half);
           pz=BLOCKS[bj]+(dirs[di][0]!==0?off:dirs[di][1]*half);
           key=PARK_KEYS[Math.floor(SRND()*PARK_KEYS.length)];
-          src=GLB_SRC[key];
-          if(!src)continue;
-          inst=modelInstance(src,sceneryScale(key),SRND()*Math.PI*2);
-          inst.position.set(px,0.22,pz);
-          scene.add(inst);
+          addPlacement(key,px,0.22,pz,sceneryScale(key),SRND()*Math.PI*2);
         }
       }
+      /* one tree in the middle of each block so the lawns are not bare */
+      key=TREE_KEYS[Math.floor(SRND()*TREE_KEYS.length)];
+      addPlacement(key,BLOCKS[bi]+SRND()*4-2,0.3,BLOCKS[bj]+SRND()*4-2,
+        sceneryScale(key)*1.15,SRND()*Math.PI*2);
     }
+  }
+  var keys=Object.keys(SCENERY_PLACE),ki;
+  for(ki=0;ki<keys.length;ki++){
+    if(GLB_SRC[keys[ki]])buildInstanced(GLB_SRC[keys[ki]],SCENERY_PLACE[keys[ki]]);
   }
   scene.traverse(function(o){if(o.isMesh&&o.material&&o.material.map)o.material.needsUpdate=true});
 }
@@ -1880,21 +1915,21 @@ var vehicleBuilders={car:buildCar,bus:buildBus,moto:buildMoto,bike:buildBike};
 /* the four vehicles are the real 3D models now; ids and every driving
    number (speed, acceleration, lean, camera) are the ones they had */
 vehicleBuilders.car=function(){
-  return glbVehicle({file:MODEL_FILES.kart_oobi,flip:true,scale:2.05,spin:true,
+  return glbVehicle({file:MODEL_FILES.kart_oobi,flip:true,scale:2.15,spin:true,
     lean:0.05,camH:4.5,camD:15.0,maxSpeed:30,accel:13});
 };
 vehicleBuilders.bus=function(){
-  return glbVehicle({file:MODEL_FILES.kart_ooli,flip:true,scale:2.35,spin:true,
+  return glbVehicle({file:MODEL_FILES.kart_ooli,flip:true,scale:2.50,spin:true,
     lean:0.02,camH:5.4,camD:18.5,maxSpeed:25,accel:10});
 };
 vehicleBuilders.moto=function(){
-  return glbVehicle({file:MODEL_FILES.moto,flip:true,scale:1.36,
-    rider:{helmet:0xe63946,shirt:0x2ec4b6,y:1.02,z:0.16,s:0.62},
+  return glbVehicle({file:MODEL_FILES.moto,flip:true,scale:1.45,
+    rider:{helmet:0xe63946,shirt:0x2ec4b6,y:1.08,z:0.16,s:0.62},
     lean:0.34,camH:3.9,camD:13.0,maxSpeed:34,accel:16});
 };
 vehicleBuilders.bike=function(){
-  return glbVehicle({file:MODEL_FILES.bike,flip:false,scale:0.40,
-    rider:{helmet:0xffb703,shirt:0xf72585,y:1.02,z:0.34,s:0.52},
+  return glbVehicle({file:MODEL_FILES.bike,flip:false,scale:0.42,
+    rider:{helmet:0xffb703,shirt:0xf72585,y:1.15,z:0.34,s:0.46},
     lean:0.3,camH:3.7,camD:12.5,maxSpeed:19,accel:9});
 };
 var vehicleIcons={
