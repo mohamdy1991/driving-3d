@@ -718,7 +718,7 @@ scene.add(sun);scene.add(sun.target);
 var GLB_CT={5120:[Int8Array,1],5121:[Uint8Array,1],5122:[Int16Array,2],
             5123:[Uint16Array,2],5125:[Uint32Array,4],5126:[Float32Array,4]};
 var GLB_NC={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16};
-var GLB_SRC={},GLB_LOAD={},GLB_WARN=[];
+var GLB_SRC={},GLB_LOAD={},GLB_WARN=[],GLB_FOLIAGE=false;
 
 function glbAccessor(g,bin,i){
   var a=g.accessors[i],n=GLB_NC[a.type],ct=GLB_CT[a.componentType];
@@ -832,7 +832,7 @@ function glbNode(g,bin,idx,cache){
       if(pr.indices!==undefined)
         geo.setIndex(new THREE.BufferAttribute(glbAccessor(g,bin,pr.indices),1));
       if(pr.attributes.NORMAL===undefined)geo.computeVertexNormals();
-      var material=pr.material!==undefined?glbMaterial(g,bin,pr.material,cache,foliage)
+      var material=pr.material!==undefined?glbMaterial(g,bin,pr.material,cache,GLB_FOLIAGE)
         :new THREE.MeshStandardMaterial({color:0xcccccc,roughness:0.9});
       var m=new THREE.Mesh(geo,material);
       m.castShadow=true;m.receiveShadow=true;
@@ -844,6 +844,7 @@ function glbNode(g,bin,idx,cache){
   return o;
 }
 function glbParse(buf,foliage){
+  GLB_FOLIAGE=!!foliage;
   var dv=new DataView(buf);
   if(dv.getUint32(0,true)!==0x46546C67)throw new Error("not a GLB");
   var off=12,json=null,bin=null,len=dv.getUint32(8,true);
