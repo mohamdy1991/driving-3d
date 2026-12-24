@@ -974,8 +974,13 @@ function splitWheelRims(mesh,box){
       if(z<rec.minz)rec.minz=z; if(z>rec.maxz)rec.maxz=z;
     }
   }
-  var size=new THREE.Vector3();box.getSize(size);
-  var xt=size.x*0.42,zt=size.z*0.21;
+  var minx=1e9,maxx=-1e9,minz=1e9,maxz=-1e9;
+  for(i=0;i<nv;i++){
+    var px=pos[i*3],pz=pos[i*3+2];
+    if(px<minx)minx=px; if(px>maxx)maxx=px;
+    if(pz<minz)minz=pz; if(pz>maxz)maxz=pz;
+  }
+  var xt=(maxx-minx)*0.42,zt=(maxz-minz)*0.21;
   var body=[],rims=[];
   for(i=0;i<order.length;i++){
     var rr=info[order[i]],cx=rr.sx/(rr.n*3),cz=rr.sz/(rr.n*3);
