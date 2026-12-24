@@ -1152,7 +1152,10 @@ var TREE_KEYS=["tree_island1","tree_island2","tree_jacaranda",
 var TREE_SCALE={tree_island1:[1.35,1.75],tree_island2:[1.9,2.5],
   tree_jacaranda:[0.50,0.62],tree_pine_sapling:[4.6,6.2],
   tree_quiver:[2.3,3.0],tree_small2:[1.4,1.75]};
-var BLD_KEYS=["bld_01","bld_02","bld_03","bld_04","bld_05","bld_06","bld_07","bld_08"];
+/* bld_03 (storefront row) and bld_08 (mid-rise offices) are single-sided:
+   their backs and sides are bare walls, which reads as a blank box from
+   the street, so only the buildings with real facades are used */
+var BLD_KEYS=["bld_01","bld_02","bld_04","bld_05","bld_06","bld_07"];
 var PROP_KEYS=["prop_lamp","prop_bench","prop_bin","prop_hydrant",
   "prop_barrier","prop_box","prop_manhole","prop_planter"];
 
